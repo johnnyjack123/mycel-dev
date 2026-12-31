@@ -79,6 +79,11 @@ jobs:
           bash -n install/server.sh
           bash -n install/backup.sh
 
+      # Obsidian installs the plugin from its mirror, johnnyjack123/mycel: put together from this commit and built on its
+      # own, it must give the same main.js.
+      - name: The mirror builds the same plugin
+        run: node scripts/mirror/mirror.mjs check
+
       # Obsidian takes the version to install from the root's manifest.json and fetches that release: the tag, both
       # manifests and the root's versions.json must say the same.
       - name: Release matches the manifests
@@ -269,71 +274,25 @@ jobs:
         if: always() && matrix.group == 'devices'
         run: tail -n 50 server.log || true
 
-  # Releases only once the plugin built and every suite passed.
+  # The development build, once the plugin built and every suite passed. A release of the plugin is not made here but in
+  # its mirror, johnnyjack123/mycel, from the code Obsidian's directory reviews there (scripts/mirror/mirror.mjs); a
+  # release's tag here publishes the servers' images, below.
   publish:
     needs: [build, test]
-    if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # The release's files are attested: id-token for the signature, attestations to keep it with the repository.
     permissions:
       contents: write
-      id-token: write
-      attestations: write
 
     steps:
-      # The tags, for the settings new since the release before.
-      - uses: actions/checkout@v7
-        if: startsWith(github.ref, 'refs/tags/')
-        with:
-          fetch-depth: 0
-
       - uses: actions/download-artifact@v7
         with:
           name: release
           path: release
 
-      # A tag is a real release: the three files Obsidian's community directory and BRAT install, nothing else - the
-      # directory's scorecard counts anything beside them as unsupported, and the zips stay in latest-build. Its notes
-      # start with the server settings new since the release before, if there are any, and how to add them: running
-      # the installer again.
-      - name: Publish tagged release
-        if: startsWith(github.ref, 'refs/tags/')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-          ID: ${{ needs.build.outputs.id }}
-          VERSION: ${{ needs.build.outputs.version }}
-        run: |
-          set -euo pipefail
-          files=("release/$ID/main.js" "release/$ID/manifest.json" "release/$ID/styles.css")
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" "${files[@]}" --clobber
-          else
-            notes=$(node scripts/settings.mjs notes "$TAG")
-            if [ -n "$notes" ]; then
-              gh release create "$TAG" --title "$TAG" --notes "$notes" --generate-notes "${files[@]}"
-            else
-              gh release create "$TAG" --title "$TAG" --generate-notes "${files[@]}"
-            fi
-          fi
-
-      # Anyone can check that a release's files were built here, from the commit its tag names:
-      # gh attestation verify main.js --repo johnnyjack123/mycel. After the release, so a failure here leaves the
-      # release out and the job to run again.
-      - name: Attest the release's files
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: |
-            release/${{ needs.build.outputs.id }}/main.js
-            release/${{ needs.build.outputs.id }}/manifest.json
-            release/${{ needs.build.outputs.id }}/styles.css
-
       # Every push to main refreshes one rolling pre-release instead of piling up
       # a release per commit. The tag is moved to the new commit each time.
       - name: Publish rolling development build
-        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

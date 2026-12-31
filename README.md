@@ -1,5 +1,12 @@
 # Mycel
 
+<!-- repository -->
+> [!NOTE]
+> **This is where Mycel is developed.** Obsidian installs the plugin from its mirror,
+> [johnnyjack123/mycel](https://github.com/johnnyjack123/mycel). [Issues](https://github.com/johnnyjack123/mycel-dev/issues)
+> and [contributions](CONTRIBUTING.md) belong here.
+<!-- /repository -->
+
 Sync your vault across your own devices and work on notes together with others, live -
 end-to-end encrypted, through a server you run yourself.
 
@@ -189,7 +196,7 @@ Its folders, a cloud through rclone, and restoring with restic on any computer, 
 
 ## More
 
-Bugs and ideas: [issues](https://github.com/johnnyjack123/mycel/issues) - add *Copy the log* from the plugin.
+Bugs and ideas: [issues](https://github.com/johnnyjack123/mycel-dev/issues) - add *Copy the log* from the plugin.
 What each version changed: [`docs/CHANGELOG.md`](docs/CHANGELOG.md). Building, testing and how it works inside:
 [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 

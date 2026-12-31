@@ -1,7 +1,7 @@
 // The checks Obsidian's community directory runs on every release, run here first: its ESLint and Stylelint rulesets
-// (`eslint.config.mjs`, `scanner.mjs`) over every file git tracks, which is what the scanner sees of a release. ESLint
-// runs twice, with the newest rules and with the stricter ones of 0.5.0 the directory still applies
-// (`eslint.strict.config.mjs`); what both find counts once.
+// (`eslint.config.mjs`, `scanner.mjs`) over every file git tracks. The scanner itself sees only the mirror
+// (`scripts/mirror`), in whose files not even a warning is accepted. ESLint runs twice, with the newest rules and with the
+// stricter ones of 0.5.0 the directory still applies (`eslint.strict.config.mjs`); what both find counts once.
 // An error keeps the plugin from being installed (1.0.1); a warning shows on its page. CI fails on both, except the
 // warnings listed in ACCEPTED, each with the reason it stays - they are counted on every run.
 //
@@ -11,13 +11,14 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { TAKEN } from '../mirror/taken.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '../..')
 
 /**
- * Warnings that stay, by rule, file and message, and why: the scanner reads the whole repository, and its rules about
- * code that runs in Obsidian do not fit code that never does. Everything else fails the check.
+ * Warnings that stay, by rule, file and message, and why: the rules about code that runs in Obsidian do not fit code that
+ * never does. Everything else fails the check, and so does any of them in a file the mirror takes over.
  */
 const ACCEPTED = [
   {
@@ -114,8 +115,9 @@ for (const result of css.results) {
 }
 
 const matches = (pattern, text) => (typeof pattern === 'string' ? pattern === text : pattern.test(text))
+const mirrored = (file) => TAKEN.some((wanted) => wanted.test(file))
 const acceptedBy = (finding) =>
-  finding.error
+  finding.error || mirrored(finding.file)
     ? undefined
     : ACCEPTED.find(
         (entry) =>

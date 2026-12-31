@@ -59,6 +59,35 @@ PORT=1235 MYCEL_REGISTRATION=open MYCEL_DATA_DIR=/tmp/mycel-test-data npm run st
 npm run test:vault -- ws://localhost:1235
 ```
 
+## Two repositories
+
+Mycel is developed in [johnnyjack123/mycel-dev](https://github.com/johnnyjack123/mycel-dev), this one: the plugin, the
+servers, the link's page, the tests and the documentation, with issues and pull requests.
+[johnnyjack123/mycel](https://github.com/johnnyjack123/mycel) is its mirror, which Obsidian installs the plugin from. It holds
+the plugin's code and what it is built from, the README, the licence, the installers and the compose files (whoever
+installed a release before the move fetches them there), and nothing is changed in it by hand. The reason: Obsidian's
+directory reviews a plugin's whole repository, and its rules for code that runs in Obsidian do not fit the servers and the
+page.
+
+`scripts/mirror/mirror.mjs` makes the mirror from a commit here: the files `taken.mjs` names as they are, the
+`package.json`s without what only the tests need, the README with the notice of what that repository is, and the files
+under `scripts/mirror/files`, which exist there alone - among them the workflow that builds and attests a release. CI runs
+`mirror.mjs check` on every push: built on its own, the mirror gives the same `main.js`, to the byte. In the files the mirror
+takes, `npm run lint:obsidian` accepts no warning at all.
+
+A release, from a clean checkout of the release branch's last commit:
+
+```bash
+npm run build:plugin
+node scripts/mirror/mirror.mjs branch     # release/1.3.0 in the mirror: the directory's preview scan runs on it
+git tag -a 1.3.0 -m 1.3.0 && git push origin 1.3.0   # here: tests, and the servers' images as latest
+node scripts/mirror/mirror.mjs release    # once that run is green: the mirror builds and publishes the plugin's release
+node scripts/mirror/mirror.mjs main       # once the release is out: Obsidian reads there which version to install
+```
+
+`mirror.mjs update` brings the mirror up to a commit here between two releases, for a README or an address, and refuses when
+the plugin itself changed. The commands push with the access of whoever runs them; CI holds no key to the mirror.
+
 ## Releases and CI
 
 `.github/workflows/build.yml` builds and tests everything on every push. The plugin's build and four groups of suites
@@ -69,10 +98,10 @@ releases and images follow once all of them passed. A suite that is added goes i
   first install into `<vault>/.obsidian/plugins/`), `mycel-<version>-update.zip` (the three files, to unzip over an
   install) and the loose `main.js`, `manifest.json` and `styles.css`. It also builds the server and backup images,
   starts each once and publishes them to `ghcr.io/johnnyjack123/mycel-server` and `mycel-backup` as `edge`.
-- **A release is made from a minor version alone** (`1.2.0`, no `v`), after the audit before it: the tag publishes the
-  release Obsidian's community directory installs from - `main.js`, `manifest.json` and `styles.css` alone, each attested
-  (`gh attestation verify main.js --repo johnnyjack123/mycel`: built here, from the commit the tag names) -, and the
-  images as `latest`, `1.2.0` and `1.2`. The installers are fetched from the release's tag: the release commit sets their
+- **A release is made from a minor version alone** (`1.2.0`, no `v`), after the audit before it: the tag here publishes the
+  images as `latest`, `1.2.0` and `1.2`, the one in the mirror the release Obsidian's community directory installs from -
+  `main.js`, `manifest.json` and `styles.css` alone, each attested (`gh attestation verify main.js --repo
+  johnnyjack123/mycel`: built there, from the commit the tag names). The installers are fetched from the release's tag: the release commit sets their
   `RELEASE` and the addresses in the README, `docs/SERVER.md` and `docs/BACKUP.md` to it, and `node scripts/settings.mjs
   check` fails on any that names another than the root's `manifest.json`. An installer takes the compose file from its
   release, or from `main` for *newest*. Patches between releases reach only whoever installs `latest-build` or pulls `edge`. The release's notes start
@@ -82,9 +111,9 @@ releases and images follow once all of them passed. A suite that is added goes i
   an installer writes or a compose file reads is named there.
 - Every change that is installed gets a new version, the same in every `package.json` and the plugin's
   `manifest.json` and `versions.json`. The copies at the repository's root, which Obsidian reads to know what to install,
-  change only for a release: have the directory scan the release branch first (*Review branch* at the plugin's entry on
-  community.obsidian.md - an error takes the whole plugin out of the directory, 1.1.0), tag the branch's last commit, and
-  merge it once the release is out (`CLAUDE.md`, Conventions).
+  change only for a release: have the directory scan the mirror's release branch first (*Review branch* at the plugin's entry
+  on community.obsidian.md - an error takes the whole plugin out of the directory, 1.1.0), tag the branch's last commit here,
+  and merge it once the release is out (`CLAUDE.md`, Conventions).
 - The directory reviews every release automatically - Obsidian's ESLint and Stylelint rulesets over the whole
   repository -, and an error keeps the plugin from being installed. CI runs the same review on every push (1.0.20):
 
