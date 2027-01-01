@@ -132,6 +132,9 @@ the user runs the new setup and reports back. Each finding or wish was a version
    - the notice that nothing syncs until one chooses how the vault joins stays after the device joined;
    - the link's page draws another guest's selection grey: its colour is a `style` attribute, which the page's policy refuses;
    - on an update of the plugin the new instance does not wait for the old one to have written its state.
+   - a folder shared, taken back and shared again within seconds can leave empty notes beside the right ones with the person
+     given it: a note whose share ended before anything of it arrived carries on as an empty one (`Sharing.carryOnHere`), since
+     another of their devices may hold its text. `audit21/shared-again.mts` meets it now and then, as on `main` on 2027-01-01.
 3. The phone with the user's large vault, and what "Still to try on devices" names.
 4. What the user finds is fixed as patches.
 
