@@ -4,7 +4,7 @@ name: Release
 # here, so that a release's files come from the code beside them.
 on:
   push:
-    branches: [main, 'release/**']
+    branches: [main, 'release/**', 'update/**']
     tags: ['[0-9]+.[0-9]+.[0-9]+']
 
 permissions:

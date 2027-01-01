@@ -147,7 +147,8 @@ function releaseNotes() {
 }
 
 function prepared() {
-  if (git('status', '--porcelain') !== '') throw new Error('commit first: the mirror is made from the commit, not from the files')
+  const changed = git('status', '--porcelain')
+  if (changed !== '') throw new Error(`commit first, the mirror is made from the commit, not from the files:\n${changed}`)
   const tree = mirrored()
   verify(tree)
   return tree
