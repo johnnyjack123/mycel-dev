@@ -3,7 +3,7 @@
 _Last updated: 2027-01-01 · **1.2.2 is released** (tagged `1.2.2`, 2027-01-01): a private note kept out of a shared one of its name, and whether
 the backup server can be reached. 1.2.0, the same day: the operator's backup of the whole sync server, merging a canvas, and every patch since 1.1.1. 1.0.0 was released on 2026-12-05, 1.1.0 - sharing through a link - on 2026-12-15, 1.1.1 the
 same day, as 1.1.0's two errors in the directory's review had taken the plugin out of it. Bugs found from now on are fixed as they
-come (the user). A release is made from a minor version alone (the user, 2026-12-06; 1.1.1 and 1.2.2 their exceptions): the next is 1.3.0,
+come (the user). A release is made from a minor version, and from a patch that matters (the user, 2027-01-01): the next minor is 1.3.0,
 after its audit (`audit-22..HEAD`). The audits before 1.2.0 were the twelfth to the twenty-second (`docs/AUDIT12.md` to
 `docs/AUDIT22.md`); what the last one left, five low findings and three older things, comes in a patch. Developed in
 `johnnyjack123/mycel-dev` since 2027-01-01; `johnnyjack123/mycel` is the mirror Obsidian installs from (`docs/DEVELOPMENT.md`)._
@@ -120,9 +120,8 @@ the user runs the new setup and reports back. Each finding or wish was a version
 
 **Next** (what came before it is in `docs/CHANGELOG.md`):
 1. 1.2.3, built on `fix/half-loaded`: what the user met setting up a phone, and a private note made offline that went into a
-   shared one. Whether it is released as another exception, the user decides (`docs/releases/1.2.3.md` is written). To see on the
-   phone with it: the marks of notes to compare in its file explorer, which were missing there and nowhere else - *Copy the log*
-   says now what the explorer shows of them.
+   shared one. To be released (the user, 2027-01-01). To see on the phone with it: the marks of notes to compare in its file
+   explorer - behind long names they were cut off, but the folders' dots were missing there too; *Copy the log* says what it shows.
 2. A patch: the five low findings of the last audit and the three older things seen on its way (`docs/AUDIT22.md`), and what
    1.2.0 showed in Obsidian itself (2026-12-31), none of it losing or giving away anything:
    - a shared *folder*'s notes keep the links they held unnamed (`LinkClaims.claimAll` runs for a note shared on its own, not in

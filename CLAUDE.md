@@ -1743,19 +1743,18 @@ between two snapshots, never a merge.
   `window.setTimeout` and the like in the plugin, whatever the servers use of Node - its timers too - imported from
   `@mycel/shared/builtins`, the one file that names Node's modules (1.2.0; the review warns about each place), and `print`
   for a server's output, not `console.log`.
-- **A release only from a minor version** (`1.1.0`; the user, 2026-12-06): what lies between is developed on `main` -
-  each patch a version the user installs from the `latest-build` pre-release, the server's images as `edge` - and reaches
-  nobody else. A release is the tag `x.y.0`: here CI publishes the images as `latest`, `x.y.z` and `x.y`, and once it is
-  green `mirror.mjs release` tags the mirror, whose workflow publishes the plugin's release, which Obsidian installs; no other
-  tag makes a release (`build.yml` takes `[0-9]+.[0-9]+.0` alone). It follows the
-  audit before the minor. Obsidian reads the repository's root to know what to install and fetches that release, so the
+- **A release from a minor version, and from a patch that matters** (the user, 2026-12-06: minor versions alone; 2027-01-01: "the
+  rule need not be taken that seriously, when it matters we release"): what loses, doubles or gives away something, or hinders
+  setting a device up, is released as the patch it is, on the user's word, once a fresh agent has read it in place of an audit.
+  What lies between is developed on `main` - each patch a version the user installs from the `latest-build` pre-release, the
+  server's images as `edge` - and reaches nobody else. A release is the tag `x.y.z`, and no other patch gets one: here CI publishes the images as `latest`, `x.y.z` and `x.y`, and once it is
+  green `mirror.mjs release` tags the mirror, whose workflow publishes the plugin's release, which Obsidian installs. A minor's
+  follows its audit. Obsidian reads the repository's root to know what to install and fetches that release, so the
   root's `manifest.json` and `versions.json` change only for a release: the manifest copied from the plugin's, and the
   release's entry added to the root's `versions.json`, which lists releases alone (`test:load` checks the root names no
   newer version than the plugin, and CI that a release tag, both manifests and the root's `versions.json` agree). Push
   the tag on the release branch's last commit, and run `mirror.mjs main` only once the release is out: earlier, Obsidian would
-  offer a version whose release does not exist yet. 1.0.1 was the review's fix, before this rule; its exceptions
-  are 1.1.1 (the user, 2026-12-15) and 1.2.2 (the user, 2027-01-01: a private note could reach whom another was shared with),
-  named in `build.yml`; its changes were read once by a fresh agent instead of audited.
+  offer a version whose release does not exist yet. Patches released so far: 1.0.1, 1.1.1, 1.2.2 and 1.2.3.
 - **Every release says what is new in it** (the user, 2027-01-01): `docs/releases/<version>.md`, since the release before, for the
   person who installs it - so short that it gets read, with everything that matters to them: new, better, what to do when
   updating. No internals, no audit numbers. `mirror.mjs` refuses a release without it and puts it at the top of the notes.

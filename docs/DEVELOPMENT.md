@@ -102,7 +102,7 @@ releases and images follow once all of them passed. A suite that is added goes i
   first install into `<vault>/.obsidian/plugins/`), `mycel-<version>-update.zip` (the three files, to unzip over an
   install) and the loose `main.js`, `manifest.json` and `styles.css`. It also builds the server and backup images,
   starts each once and publishes them to `ghcr.io/johnnyjack123/mycel-server` and `mycel-backup` as `edge`.
-- **A release is made from a minor version alone** (`1.2.0`, no `v`), after the audit before it: the tag here publishes the
+- **A release is made from a minor version** (`1.2.0`, no `v`), after the audit before it, and from a patch that matters: the tag here publishes the
   images as `latest`, `1.2.0` and `1.2`, the one in the mirror the release Obsidian's community directory installs from -
   `main.js`, `manifest.json` and `styles.css` alone, each attested (`gh attestation verify main.js --repo
   johnnyjack123/mycel`: built there, from the commit the tag names). The installers are fetched from the release's tag: the release commit sets their

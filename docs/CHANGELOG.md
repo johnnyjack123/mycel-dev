@@ -25,8 +25,12 @@ the suite run, the new checks seen failing (and nothing else), the fix restored.
   - A place in a room's log is written behind the document it belongs to, in one IndexedDB transaction over both: a system that ends
     Obsidian could have kept the place and not the text before it.
   - The joining window marks the button pressed for all moved pairs, as long as it is what all of them say. `test:sync`.
-  - *Copy the log* says what the file explorer shows of the marks of notes to compare: the user's phone shows none, and neither
-    Obsidian's phone layout nor a real sync in it does the same (`ReviewMarks.describe`).
+  - **A long name in the file explorer took its mark along** when it was cut off - the mark of a note to compare, and that of a shared
+    folder: on a phone most names in a folder are. It has a place of its own beside the name now (`explorerMark.ts`). And the dot of
+    a folder holding such a note is a third larger on a phone: pale in some themes, *Minimal* for one, it was hardly seen. Both looked
+    at in Obsidian 1.16.2's phone layout, with the default theme and with *Minimal*.
+  - *Copy the log* says what the file explorer shows of these marks: whether a phone shows the folders' too is still to be seen
+    (`ReviewMarks.describe`).
   - `audit22/half-loaded.mts`: a frame that takes longer to get through than a device waits; five of its six failing before.
   - **A private note made without a network went to the people another was shared with.** In every version: a device offline makes
     `Plan.md`, another device of the account makes its own `Plan.md` and shares it. Both took the same id from the path (invariant 5),
@@ -38,6 +42,7 @@ the suite run, the new checks seen failing (and nothing else), the fix restored.
     twice. One that others have too keeps its place, and the private one lies beside it as "own copy". Nothing is folded or moved
     before the whole index is known (`mergeDuplicates`): entry by entry, it says a note is there before it says that others have it.
     `audit22/made-offline.mts`, eight rounds; the two with a note shared and the one of "Untitled" failing before.
+  - A release is made from a patch too when it matters (the user): `build.yml` takes every version's tag.
   - Known and left: a network gone without a word is noticed after ten seconds, on a phone after twenty-five (`Liveness`). A note made
     in that time still takes its id from the path alone. And each device is protected by its own version: one not updated yet is not.
 - **1.2.2** (2027-01-01, branch `release/1.2.2`; **released**, the user's exception to releases from minor versions alone) - what a fresh

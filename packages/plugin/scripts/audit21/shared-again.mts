@@ -7,7 +7,7 @@
 // its way to the server. Taken for the second end's, a copy was empty; the second end dropped, the note given last stood still.
 //
 // Run: tsx --tsconfig scripts/tsconfig.json scripts/audit21/shared-again.mts [1-10]
-import { arrives, check, delay, end, eventually, files, holds, offline, round, slowed, type Device } from './scene.js'
+import { arrives, check, delay, end, eventually, files, holds, known, offline, round, slowed, type Device } from './scene.js'
 
 const PDF = new Uint8Array([37, 80, 68, 70, 1])
 const under = (device: Device, folder: string): string => files(device).filter((path) => path.startsWith(folder)).join(' | ')
@@ -217,7 +217,9 @@ for (const late of [300, 700]) {
     say('Mac', mac)
     say('Windows', windows)
     check(files(mac).join() === files(windows).join(), 'EXPECTED SAFE: both have the same', [files(mac), files(windows)])
-    check(![mac, windows].some((of) => files(of).some((path) => path.endsWith('.md') && of.vault.text(path) === '')), 'EXPECTED SAFE: no copy is empty', [holds(mac), holds(windows)])
+    // A share over before anything of it arrived carries on as an empty note: another device may hold its text (docs/PROGRESS.md).
+    known(![mac, windows].some((of) => files(of).some((path) => path.endsWith('.md') && of.vault.text(path) === '')), 'no copy is empty', [holds(mac), holds(windows)])
+    check([mac, windows].every((of) => ['the plan', 'hub'].every((text) => holds(of).split(text).length > 2)), 'EXPECTED SAFE: what was given is there, and the copy kept of it', [holds(mac), holds(windows)])
     check(files(pia).join() === 'Plans/Hub.md,Plans/Plan.md', 'EXPECTED SAFE: nothing new came to the owner', files(pia))
   })
 }

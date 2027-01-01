@@ -7,6 +7,7 @@
 // marks (`FolderMarks`), a stylesheet names each by its path: the explorer's own
 // elements are never touched, and a note the explorer draws later is marked as well.
 
+import { iconAfter, quotedPath } from '../explorerMark.js'
 import { RuleSheet } from '../ruleSheet.js'
 
 // Lucide's "git-compare", as a mask the theme's accent fills.
@@ -16,10 +17,6 @@ const ICON =
 /** Marked folders and notes named in the log, at most. */
 const DESCRIBED_MAX = 3
 
-function quoted(path: string): string {
-  return `"${path.replace(/["\\]/g, '\\$&')}"`
-}
-
 /** The stylesheet marking these notes, and every folder above them. */
 export function reviewMarkCss(paths: string[]): string {
   const notes = Array.from(new Set(paths)).sort()
@@ -27,10 +24,15 @@ export function reviewMarkCss(paths: string[]): string {
   for (const path of notes) {
     for (let slash = path.lastIndexOf('/'); slash > 0; slash = path.lastIndexOf('/', slash - 1)) folders.add(path.slice(0, slash))
   }
-  const note = (path: string): string =>
-    `.nav-file-title[data-path=${quoted(path)}] .nav-file-title-content::after{content:'';display:inline-block;width:0.9em;height:0.9em;margin-left:0.4em;vertical-align:-0.1em;background-color:var(--text-accent);-webkit-mask-image:${ICON};mask-image:${ICON};-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}`
-  const folder = (path: string): string =>
-    `.nav-folder-title[data-path=${quoted(path)}] .nav-folder-title-content::before{content:'';display:inline-block;width:0.45em;height:0.45em;margin-right:0.35em;vertical-align:0.1em;border-radius:50%;background-color:var(--text-accent)}`
+  const note = (path: string): string => iconAfter(`.nav-file-title[data-path=${quotedPath(path)}] .nav-file-title-content`, ICON, 'var(--text-accent)')
+  const folder = (path: string): string => {
+    const dot = `.nav-folder-title[data-path=${quotedPath(path)}] .nav-folder-title-content::before`
+    return [
+      `${dot}{content:'';display:inline-block;width:0.45em;height:0.45em;margin-inline-end:0.35em;vertical-align:0.1em;border-radius:50%;background-color:var(--text-accent)}`,
+      // Held at arm's length, and pale in some themes: hardly seen on a phone.
+      `.is-phone ${dot}{width:0.6em;height:0.6em;vertical-align:0.05em}`
+    ].join('\n')
+  }
   return [...notes.map(note), ...Array.from(folders).sort().map(folder)].join('\n')
 }
 
@@ -56,7 +58,7 @@ export class ReviewMarks {
     try {
       for (const el of Array.from(doc.querySelectorAll<HTMLElement>('.nav-folder-title, .nav-file-title'))) {
         const path = el.getAttribute('data-path')
-        if (path === null || !this.last.includes(`[data-path=${quoted(path)}]`)) continue
+        if (path === null || !this.last.includes(`[data-path=${quotedPath(path)}]`)) continue
         const folder = el.classList.contains('nav-folder-title')
         const title = el.querySelector(folder ? '.nav-folder-title-content' : '.nav-file-title-content')
         const style = title ? doc.defaultView?.getComputedStyle(title, folder ? '::before' : '::after') : undefined
