@@ -13,5 +13,8 @@ const tsx = import.meta.resolve('tsx')
 // as PUID:PGID - so the command runs as that user too.
 const asRoot = typeof process.getuid === 'function' && process.getuid() === 0
 const user = asRoot ? { uid: Number(process.env.PUID ?? 1000), gid: Number(process.env.PGID ?? 1000), env: { ...process.env, HOME: '/tmp' } } : {}
-const result = spawnSync(process.execPath, ['--import', tsx, entry, ...process.argv.slice(2)], { stdio: 'inherit', ...user })
+// Without a command the entry runs the backup server, as the image starts it. Here that made a second one beside the one
+// running, over the same data, and the two took the sync server's relay from each other (1.2.1): "run" says it on purpose.
+const args = process.argv.length > 2 ? process.argv.slice(2) : ['help']
+const result = spawnSync(process.execPath, ['--import', tsx, entry, ...args], { stdio: 'inherit', ...user })
 process.exit(result.status ?? 1)

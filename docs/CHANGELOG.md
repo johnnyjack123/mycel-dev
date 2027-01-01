@@ -6,6 +6,23 @@ verified. `docs/PROGRESS.md` holds only the current state.
 "Checked by putting the bug back" means: the old behaviour was restored in the source,
 the suite run, the new checks seen failing (and nothing else), the fix restored.
 
+## 1.3 - patches after 1.2.0
+
+- **1.2.1** (2027-01-01, branch `feat/backup-reachability`) - **Whether the backup server can be reached**, asked for by the user:
+  - *Backups* has a row *Connection* with *Check reachability*. It tries the whole way on a connection of its own, never the one
+    kept open, which may have gone without a word: this device, the sync server, the backup server. Reachable, it says when and
+    after how long it answered; otherwise which part is at fault - this device does not reach the sync server, the backup server
+    is not connected to it, or the two connected and something went wrong between them (`backup/reach.ts`,
+    `BackupLinkError.upTo`). `test:backup` switches a backup server off and on and points a device at a sync server that is not
+    there; `test:sync` has the sentences; clicked in Obsidian 1.16.2 with the test backup server stopped and started.
+  - A backup server that no longer has the vault is no longer called "Not reachable": it answered, and the row says what to do.
+  - **`mycel-backup` without a command prints what there is.** It started a second backup server beside the one running, over the
+    same data, and the two took the relay from each other (seen on the test server while looking at the above). `mycel-backup run`
+    starts one on purpose; the image's own start is as it was.
+- **Two repositories** (2027-01-01, the user): Mycel is developed in `johnnyjack123/mycel-dev`, which took over the whole history,
+  every branch and tag; `johnnyjack123/mycel` is the mirror Obsidian installs the plugin from (`scripts/mirror/`,
+  `docs/DEVELOPMENT.md`, "Two repositories"). And every release says what is new in it, in a few lines (`docs/releases/`).
+
 ## 1.2 - the operator's backup, and merging a canvas, released (2026-12-31)
 
 - **1.2.0** (2026-12-31, branch `release/1.2.0`, tagged `1.2.0`) - **the third release.** Everything since 1.1.1, built as 1.1.2 to

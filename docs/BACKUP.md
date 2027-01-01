@@ -295,6 +295,9 @@ not files half written, so at worst a note is caught mid-sentence and the next b
 has the rest. *Back up now* and the backup before a rollback never wait. The settings
 say when a backup waits, and until when at the latest.
 
+**Whether it can be reached.** *Check reachability* in the plugin's *Backups* tries the whole way, from the device to the
+sync server and on to the backup server, and says which part is at fault. From the other end, `mycel-backup check` does.
+
 The pencil changes the task afterwards: how long backups are kept, the credentials,
 the decrypted copy and when it waits. The repository's place and password stay - for
 another repository, remove the task (the bin; the repository stays where it is) and

@@ -786,7 +786,13 @@ export class Device {
 
   /** The backup servers of the vault, wired the way main.ts wires them. */
   get backups(): InstanceType<typeof Backups> {
-    this.backupsController ??= new Backups({
+    this.backupsController ??= new Backups(this.backupsDeps())
+    return this.backupsController
+  }
+
+  /** What the plugin hands its backups, for a test that changes one of them. */
+  backupsDeps(): ConstructorParameters<typeof Backups>[0] {
+    return {
       serverUrl: () => serverUrl,
       token: () => this.token,
       settings: () => this.settings,
@@ -797,8 +803,7 @@ export class Device {
       saveLastGood: async (value) => {
         this.backupLastGood = value
       }
-    })
-    return this.backupsController
+    }
   }
 
   /** What the settings ask the server before anyone signs in, with the id this device pinned. */

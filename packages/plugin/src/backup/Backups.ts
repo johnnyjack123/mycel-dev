@@ -16,7 +16,8 @@ import {
 import { backupRouteKeys, fromBase64, randomBytes, sha256, toHex, utf8 } from '@mycel/shared/crypto'
 import { log } from '../log'
 import type { AccountSettings } from '../sync/AccountSettings'
-import { openInviteSession, openPairingSession, type BackupSession } from './BackupLink'
+import { BackupLinkError, openInviteSession, openPairingSession, type BackupSession } from './BackupLink'
+import type { BackupReach } from './reach'
 
 // This vault's backup server, as the settings show it: connecting one with an
 // invitation, its backup task - where the repository lies, how long and how
@@ -51,6 +52,8 @@ export interface BackupServerView {
   info: BackupServerInfo | null
   /** Why it could not be asked. */
   error: string | null
+  /** What the last *Check reachability* found, while Obsidian runs. */
+  reach: BackupReach | null
 }
 
 /** This device's time zone; a schedule at a time of day goes by it. */
@@ -77,10 +80,13 @@ const HOUR_MS = 60 * 60 * 1000
  * a backup server that is down.
  */
 export const NO_LONGER_HAS_VAULT = /no longer has this vault/
+/** How long checking the way to the backup server waits for an answer, once connected. */
+const REACH_TIMEOUT_MS = 15_000
 
 export class Backups {
   private readonly sessions = new Map<string, Promise<BackupSession>>()
   private readonly views = new Map<string, { status: BackupVaultStatus | null; info: BackupServerInfo | null; error: string | null }>()
+  private readonly reached = new Map<string, BackupReach>()
   private readonly listeners = new Set<() => void>()
   /** Backup servers letting a held copy follow just now: nothing asks about it meanwhile. */
   private readonly followingCopy = new Set<string>()
@@ -126,7 +132,8 @@ export class Backups {
       task: this.deps.settings()?.backupTask(routeId) ?? null,
       status: known?.status ?? null,
       info: known?.info ?? null,
-      error: known?.error ?? null
+      error: known?.error ?? null,
+      reach: this.reached.get(routeId) ?? null
     }
   }
 
@@ -180,6 +187,38 @@ export class Backups {
     }
     this.changed()
     return this.view(routeId)
+  }
+
+  /**
+   * *Check reachability*: the whole way tried anew, on a connection of its own. The one kept open may have gone without
+   * a word, and what it answered a while ago says nothing about now. The view then shows what the backup server said.
+   */
+  async checkReach(routeId: string): Promise<BackupReach> {
+    const setting = this.server(routeId)
+    if (!setting) throw new Error('That backup server is not connected to this vault.')
+    const from = Date.now()
+    let reach: BackupReach
+    try {
+      const session = await openPairingSession(this.deps.serverUrl(), this.token, setting.pairing)
+      try {
+        const info = await session.call<BackupServerInfo>('info', {}, REACH_TIMEOUT_MS)
+        reach = { at: Date.now(), ok: true, ms: Date.now() - from }
+        this.remember(routeId, { info })
+      } finally {
+        session.close()
+      }
+    } catch (error) {
+      const upTo = error instanceof BackupLinkError ? (error.upTo ?? 'backup-server') : undefined
+      reach = { at: Date.now(), ok: false, ms: Date.now() - from, upTo, error: error instanceof Error ? error.message : String(error) }
+      this.remember(routeId, { status: null, error: reach.error })
+      // Nothing waits on a kept connection over the same way for its minute.
+      this.forgetSession(routeId)
+    }
+    this.reached.set(routeId, reach)
+    log.info(`checked the way to ${setting.label}: ${reach.ok ? `reachable, ${reach.ms} ms` : `not reachable (${reach.upTo ?? 'unknown'}): ${reach.error}`}`)
+    if (reach.ok) await this.ask(routeId)
+    else this.changed()
+    return reach
   }
 
   private async noteGood(routeId: string, at: number): Promise<void> {
@@ -312,6 +351,7 @@ export class Backups {
     settings.setBackupServer(routeId, null)
     this.forgetSession(routeId)
     this.views.delete(routeId)
+    this.reached.delete(routeId)
     this.changed()
   }
 
