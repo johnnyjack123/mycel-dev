@@ -50,9 +50,24 @@ the suite run, the new checks seen failing (and nothing else), the fix restored.
     The fourth: Obsidian ended after the file of a note from the server was made and before anything was written into it, the file
     counted as one read as empty (invariant 37) and was held for good; nobody but this device wrote it, so it is written
     (`DocStore.unfinished`). Checked with devices of 1.2.2 and 1.2.3 in one account, too.
+  - **Read once more after that,** which confirmed eight, three of them new in 1.2.3, seven of them fixed:
+    - A note renamed elsewhere while this device was making its file came back under its first name, in one of four to ten tries:
+      the write's own event took the file for a note new here (`onCreate`; `onModify` had asked for long).
+    - A connection gone for a moment while a start took in what was made before left the rest waiting until the next one.
+    - A note made offline, moved into a shared folder there and then written in went to its people unasked.
+    - In 1.2.2 too: a network gone without a word leaves the connection looking open for ten seconds, on a phone twenty-five, and a
+      note made in that time took its id from the path alone. The server is asked now (`VaultSocket.confirm`, a ping and its
+      answer) before a note is registered.
+    - In 1.2.2 too: with half of the index here, the note at a path was known and that others have it was not; and what was typed
+      into a new note, its file still empty as the network came back, went into the shared one by the editor's binding. A file
+      this device never agreed on is unknown now whatever the index names there, and an empty one gives way as well.
+    - In 1.2.2 too: a note made offline - or while Obsidian was starting without a network -, deleted or renamed as another
+      device's note of that name was in the index by then, deleted or renamed that one, everywhere (`DocStore.waiting`).
+    `audit22/still-unknown.mts`, ten rounds; six fail on 1.2.2.
   - A release is made from a patch too when it matters (the user): `build.yml` takes every version's tag.
-  - Known and left: a network gone without a word is noticed after ten seconds, on a phone after twenty-five (`Liveness`). A note made
-    in that time still takes its id from the path alone. And each device is protected by its own version: one not updated yet is not.
+  - Known and left: a connection that ends within the moment - under a tenth of a second and the way to the server - between a note
+    being registered and the server having the index that names it. A note of that name made and shared on another device before
+    this one is back is the same note then. And each device is protected by its own version: one not updated yet is not.
 - **1.2.2** (2027-01-01, branch `release/1.2.2`; **released**, the user's exception to releases from minor versions alone) - what a fresh
   agent found reading 1.2.1's changes once before the release. `audit22/told-before-given.mts` has the first five, each failing before:
   - **A folder's note lost its mark as shared** when giving it to one more person failed - trying it without a network was enough - and

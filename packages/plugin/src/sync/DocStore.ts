@@ -118,6 +118,9 @@ const HELD_TEXTS = 512
 // How long after trashing a note for another device's delete its delete event is still taken for that.
 const TRASH_EVENT_MS = 2_000
 
+/** How old the server's last answer may be to count for a file that was found, not made just now (`indexProven`). */
+const PROOF_MS = 1_000
+
 /** Length and a 53-bit hash (cyrb53): tells texts apart without keeping them. */
 function fingerprint(text: string): string {
   let h1 = 0xdeadbeef
@@ -595,6 +598,8 @@ export class DocStore {
     if (!(await this.openIndex())) return false
     log.info(`vault index arrived: ${this.index.live().length} notes, ${this.index.deleted().length} deleted`)
     this.indexReady = true
+    // Made before the state was read: a file of a note this device knows waits for nothing.
+    for (const [key, { path }] of this.waiting) if (this.state.docAt(path) !== undefined) this.waiting.delete(key)
     for (const replay of this.early.splice(0)) await replay()
     this.forgetArchived()
     for (const listener of this.readyListeners) listener()
@@ -647,16 +652,36 @@ export class DocStore {
     return this.socket.connected && this.socket.isSynced(indexRoom(this.options.vaultId))
   }
 
-  /** Whether a note made here waits for the index: it is in its file alone so far, and in no outbox. */
+  /**
+   * The same, asked of the server: a connection gone quietly looks open for up to half a minute (`Liveness`), and a note made
+   * in that time got its id from the path alone. `recent`: an answer a second old will do - a scan asks for file after file.
+   */
+  private async indexProven(recent: boolean): Promise<boolean> {
+    return this.indexCurrent && (await this.socket.confirm(indexRoom(this.options.vaultId), recent ? PROOF_MS : 0)) && !this.stopped
+  }
+
+  /**
+   * Files this device never agreed on with anyone, until it did: each is a file and nothing else, whatever note the index
+   * has at its place by then. Deleted or renamed, that note was deleted for everyone, or became this file (1.2.3). By
+   * `pathKey`; `found`: it was not made where it lies, so in a shared folder it is asked about.
+   */
+  private readonly waiting = new Map<string, { path: string; found: boolean }>()
+  /** Notes this device registered since it started: their entries are its own, and go with their files. */
+  private readonly registered = new Set<string>()
+
+  /** Whether a note made here waits to be taken in: it is in its file alone so far, and in no outbox. */
   get waitingFiles(): boolean {
-    return this.ready && !this.indexCurrent && this.app.vault.getMarkdownFiles().some((file) => this.tracks(file) && !this.idAt(file.path))
+    return Array.from(this.waiting.values()).some(({ path }) => {
+      const file = this.app.vault.getAbstractFileByPath(path)
+      return file instanceof TFile && !this.isExcluded(path)
+    })
   }
 
   private awaitingIndex = false
 
-  /** What waits for the index to be current is looked at again then. Without a connection, the next one does it (`resume`). */
+  /** What waits for the index to be current is looked at again then, on this connection or the next. */
   private whenIndexCurrent(): void {
-    if (this.awaitingIndex || !this.socket.connected) return
+    if (this.awaitingIndex) return
     this.awaitingIndex = true
     void this.whenIndexSynced().then(async () => {
       this.awaitingIndex = false
@@ -1383,6 +1408,7 @@ export class DocStore {
     await this.state.setBaseText(docId, text)
     this.state.set(docId, { path: file.path, mtime: file.stat.mtime, size: file.stat.size, ...this.checkpoint(docId) })
     this.agreed.add(docId)
+    this.waiting.delete(pathKey(file.path))
   }
 
   /**
@@ -1457,17 +1483,32 @@ export class DocStore {
     for (let leaving = this.leavingAt(file.path); leaving; leaving = this.leavingAt(file.path)) await leaving
     if (!this.tracks(file) || this.aside.has(file.path) || this.heldMovePaths.has(pathKey(file.path))) return
     const path = file.path
-    const known = this.idAt(path)
-    if (known ? this.isAnothers(known, path) : this.movedOn(path)) return
-    // Asked about, it is gone from there: a file at its place is not it before the person said so.
-    if (known && this.heldMoves.has(known)) return
-    // A note new here while this device does not know what the others made - the index not caught up - is a file and nothing
-    // else until it does. By its path alone it got the id of the note another device made there meanwhile, and back online
-    // the two were one: a private one went to everyone the other was shared with by then (1.2.3). In a shared folder, made
+    const kept = (docId: string | undefined): boolean => {
+      if (docId ? this.isAnothers(docId, path) : this.movedOn(path) || this.creating.has(pathKey(path))) return true
+      // Asked about, it is gone from there: a file at its place is not it before the person said so.
+      return docId !== undefined && this.heldMoves.has(docId)
+    }
+    let known = this.idAt(path)
+    if (kept(known)) return
+    // A file this device never agreed on, while it does not know what the others made - the index not caught up -, is a file
+    // and nothing else until it does. By its path alone it got the id of the note another device made there meanwhile, and
+    // back online the two were one: a private one went to everyone the other was shared with by then (1.2.3). Nor is the
+    // note there its own before: half an index names a note and does not say yet who else has it. In a shared folder, made
     // here, it is the folder's people's either way, and theirs made at its place the same note.
-    if (!known && !this.indexCurrent && (found || !(await this.index.isFolders(path)))) {
-      this.whenIndexCurrent()
-      return
+    if (!known || !this.state.get(known)) {
+      found ||= this.waiting.get(pathKey(path))?.found === true
+      if (known || found || !(await this.index.isFolders(path))) {
+        // Before the server is asked: renamed or deleted while it answers, the note it named by then was.
+        if (!known || !this.registered.has(known)) this.waiting.set(pathKey(path), { path, found })
+        if (!(await this.indexProven(known !== undefined || found))) {
+          this.whenIndexCurrent()
+          return
+        }
+        // Renamed meanwhile, its event went on with it.
+        if (!this.tracks(file) || file.path !== path) return
+        known = this.idAt(path)
+        if (kept(known)) return
+      }
     }
     let created = false
     // A note found, not made here, takes an id of the vault's own even in a shared folder's place: it is the folder's
@@ -1487,6 +1528,10 @@ export class DocStore {
       if (this.index.pathFor(docId) === path) this.index.markDeleted(docId)
       if (this.exists(file)) await this.syncFile(file, found)
       return
+    }
+    if (created) {
+      this.registered.add(docId)
+      this.waiting.delete(pathKey(path))
     }
     // Before the note is loaded: a note new in a shared folder is the folder's from its first frame.
     if (created) this.told(found ? { kind: 'created', docId, path, found } : { kind: 'created', docId, path })
@@ -1723,6 +1768,8 @@ export class DocStore {
       await this.ensureFolder(parentOf(target))
       // Before the rename, whose event must find it: by its old place alone it was the note's that has this name.
       own = await this.index.ensure(target, undefined, true)
+      this.registered.add(own)
+      this.waiting.delete(pathKey(path))
       await this.app.vault.rename(file, target)
     } catch (error) {
       if (own !== null) this.index.markDeleted(own)
@@ -1789,7 +1836,8 @@ export class DocStore {
     }
     // Written no further than its beginning, it is merged without a base: the rest of the note was never deleted in it.
     if (local !== handle.text() && (await this.unfinished(docId, local)) === 'torn') await this.state.dropBaseText(docId)
-    if (local.length > 0 && local !== handle.text() && this.isForeign(docId, file.path, handle, this.wasEmpty.has(docId)) && (await this.baseFor(docId)) === null) {
+    // An empty one too: what was typed since is in the editor alone until Obsidian saves it, and went to them by the binding.
+    if (local !== handle.text() && this.isForeign(docId, file.path, handle, this.wasEmpty.has(docId)) && (await this.baseFor(docId)) === null) {
       if (await this.giveWay(file, docId)) await this.pull(docId)
       return
     }
@@ -2035,12 +2083,31 @@ export class DocStore {
   }
 
   async onCreate(file: TFile): Promise<void> {
+    // Being made by this device from the server (`onModify`): renamed elsewhere before it was whole, it was taken for a
+    // note new here, and came back under its first name on every device.
+    if (this.creating.has(pathKey(file.path))) return
+    if (!this.ready) {
+      // The start's scan takes it in. Until then no note the index has there by now is what it is.
+      if (!this.stopped && file.extension === 'md' && this.state.docAt(file.path) === undefined) {
+        this.waiting.set(pathKey(file.path), { path: file.path, found: true })
+      }
+      return
+    }
     await this.syncFile(file)
   }
 
   /** `lay`: where the file lay here, when `oldPath` is where the index had it; `unseen`: answered about later (`takeMove`). */
   async onRename(file: TFile, oldPath: string, lay = oldPath, unseen = false): Promise<void> {
     if (this.stopped) return
+    if (this.waiting.delete(pathKey(oldPath))) {
+      // No note yet, so none was renamed: the one the index has at its old place by now is another device's.
+      if (file.extension === 'md') {
+        this.waiting.set(pathKey(file.path), { path: file.path, found: true })
+        await this.syncFile(file, true)
+      }
+      if (this.ready) await this.applyRemoteIndexChanges()
+      return
+    }
     if (file.extension !== 'md') {
       // A note renamed into another kind of file is no longer a note. Left
       // in the index, it would be pulled back in at its old path, next to
@@ -2103,15 +2170,21 @@ export class DocStore {
 
   async onDelete(path: string): Promise<void> {
     if (this.stopped) return
+    const waited = this.waiting.delete(pathKey(path))
     if (!this.ready) {
       // Lost, the note would be pulled back in from the index.
-      this.early.push(() => this.onDelete(path))
+      if (!waited) this.early.push(() => this.onDelete(path))
       return
     }
     // This device carrying out a delete made elsewhere. Brought back on another
     // device meanwhile, the note at this path is live again - and taking this
     // event for a delete made here deleted it once more, everywhere.
     if (this.trashing.delete(path)) return
+    if (waited) {
+      // No note yet, so none was deleted: the one the index has there by now is another device's, and can come.
+      await this.applyRemoteIndexChanges()
+      return
+    }
     // Another delete from there is still on its way into the index: this file came to lie there after it. Taken for the
     // same note, the one that had come there stayed in the index and was brought back (audit 19, L1).
     for (let leaving = this.leavingAt(path); leaving; leaving = this.leavingAt(path)) await leaving
@@ -2647,6 +2720,10 @@ export class DocStore {
       })
       await this.recordAgreement(docId, file, text)
       log.info(`${file.path}: created from the server, ${text.length} chars`)
+      // Renamed or deleted elsewhere while it was being made: nothing was here yet to carry that out on.
+      if (this.index.pathFor(docId) !== path && !this.stopped) {
+        window.setTimeout(() => void this.applyRemoteIndexChanges().catch((error: unknown) => log.error(`${path}: following it failed`, error)), 0)
+      }
     } catch (error) {
       if (unknown && !this.state.get(docId)) await this.state.dropBaseText(docId)
       throw error
@@ -3198,7 +3275,7 @@ export class DocStore {
     const docId = this.idAt(file.path)
     // Another device moved or deleted what lies there, and this one has not followed yet.
     if (docId ? this.isAnothers(docId, file.path) : this.movedOn(file.path)) return 'waiting'
-    if (!docId) return 'unsent'
+    if (!docId || this.waiting.has(pathKey(file.path))) return 'unsent'
     const room = docRoom(docId)
     if (this.socket.isHeld(room)) return 'held'
     if (!this.socket.isSettled(room) || this.writeTimers.has(docId) || this.locks.has(docId) || this.inFlight.has(docId)) {

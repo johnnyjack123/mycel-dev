@@ -137,6 +137,9 @@ the user runs the new setup and reports back. Each finding or wish was a version
    - two notes renamed to one name on two devices at once are folded into one by each device that hears of it
      (`mergeDuplicates`): what only one of them says may stand there twice, and a third device typing into the one folded in
      keeps it as a second note. In every version; seen while 1.2.3 was read.
+   - a picture or other file made without a network and deleted or renamed in the second it returns, as another device's of that
+     name is in the index by then, may take that one along, as a note did until 1.2.3 (`DocStore.waiting`): `AttachmentStore` has
+     no such list. Not tried; its content stays restorable from the trash.
 3. The phone with the user's large vault, and what "Still to try on devices" names.
 4. What the user finds is fixed as patches.
 

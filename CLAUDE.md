@@ -95,7 +95,10 @@ someone's notes. Treat them as rules, not preferences.
    note the other note's text. Nor does a device that does not know what the others made - not connected, the index not
    caught up - register a note at all (`DocStore.indexCurrent`, 1.2.3): a private note made offline had the id of one another
    device had made there and shared meanwhile, and its text went to those people. Until then it is a file and nothing else, and
-   then what lies at its place decides, as for any file found. Never give such a note an id of its own to fold in later: two notes
+   then what lies at its place decides, as for any file found. That the index is caught up is asked of the server
+   (`VaultSocket.confirm`): a connection gone quietly looks open. And it holds for every file this device never agreed on, also
+   where the index names a note already - half of it does not say who else has that one. Until then the file is in
+   `DocStore.waiting`, and deleting or renaming it touches no note: another device's went with it. Never give such a note an id of its own to fold in later: two notes
    becoming one is seen by every other device as a delete - what a third one typed into it went, and devices of two versions both
    folded, and doubled the text. In a shared folder, made there, it is the folder's people's either way.
 6. **Never dispatch a CodeMirror transaction from a ViewPlugin constructor.**
