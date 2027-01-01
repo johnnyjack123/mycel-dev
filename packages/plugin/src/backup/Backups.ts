@@ -154,18 +154,7 @@ export class Backups {
     }
     const setting = this.server(routeId)
     if (!setting) return Promise.reject(new Error('That backup server is not connected to this vault.'))
-    const opening = (async () => {
-      const session = await openPairingSession(this.deps.serverUrl(), this.token, setting.pairing)
-      session.onEvent((event) => {
-        if (event.ev === 'finished') void this.ask(routeId)
-      })
-      // A pairing made before 0.9.9 has no signing key of the account's to check frames
-      // with; it is public, so the pairing carries it over without the password. A
-      // backup server before 0.9.9 does not know the request, and nothing changes.
-      const signingKey = this.deps.signingPublicKey()
-      if (signingKey) void session.call('signingKey', { key: signingKey }).catch(() => undefined)
-      return session
-    })()
+    const opening = (async () => this.toKeep(await openPairingSession(this.deps.serverUrl(), this.token, setting.pairing)))()
     this.sessions.set(routeId, opening)
     opening.catch(() => {
       if (this.sessions.get(routeId) === opening) this.sessions.delete(routeId)
@@ -173,51 +162,69 @@ export class Backups {
     return opening
   }
 
+  /** What a session needs to be the one kept open. */
+  private toKeep(session: BackupSession): BackupSession {
+    session.onEvent((event) => {
+      if (event.ev === 'finished') void this.ask(session.routeId)
+    })
+    // A pairing made before 0.9.9 has no signing key of the account's to check frames
+    // with; it is public, so the pairing carries it over without the password. A
+    // backup server before 0.9.9 does not know the request, and nothing changes.
+    const signingKey = this.deps.signingPublicKey()
+    if (signingKey) void session.call('signingKey', { key: signingKey }).catch(() => undefined)
+    return session
+  }
+
   /** Asks a backup server how this vault stands there; the view keeps the answer. */
   async ask(routeId: string): Promise<BackupServerView | null> {
+    await this.askOn(routeId, () => this.session(routeId))
+    this.changed()
+    return this.view(routeId)
+  }
+
+  private async askOn(routeId: string, on: () => Promise<BackupSession>, timeoutMs?: number): Promise<void> {
     try {
-      const session = await this.session(routeId)
-      const status = await session.call<BackupVaultStatus>('status')
-      const info = this.views.get(routeId)?.info ?? (await session.call<BackupServerInfo>('info'))
+      const session = await on()
+      const status = await session.call<BackupVaultStatus>('status', {}, timeoutMs)
+      const info = this.views.get(routeId)?.info ?? (await session.call<BackupServerInfo>('info', {}, timeoutMs))
       this.remember(routeId, { status, info, error: null })
       const good = status.runs.find((run) => run.ok)
       if (good) await this.noteGood(routeId, good.finishedAt)
     } catch (error) {
       this.remember(routeId, { status: null, error: error instanceof Error ? error.message : String(error) })
     }
-    this.changed()
-    return this.view(routeId)
   }
 
   /**
    * *Check reachability*: the whole way tried anew, on a connection of its own. The one kept open may have gone without
-   * a word, and what it answered a while ago says nothing about now. The view then shows what the backup server said.
+   * a word, and what it answered a while ago says nothing about now. The view then shows what the backup server said on
+   * this one, which is kept from then on - unless someone waits for an answer on the other. Asked on that one, which was
+   * gone, a check that had its answer at once went on for a minute, and then said both (1.2.2).
    */
   async checkReach(routeId: string): Promise<BackupReach> {
     const setting = this.server(routeId)
     if (!setting) throw new Error('That backup server is not connected to this vault.')
     const from = Date.now()
     let reach: BackupReach
+    let session: BackupSession | null = null
     try {
-      const session = await openPairingSession(this.deps.serverUrl(), this.token, setting.pairing)
-      try {
-        const info = await session.call<BackupServerInfo>('info', {}, REACH_TIMEOUT_MS)
-        reach = { at: Date.now(), ok: true, ms: Date.now() - from }
-        this.remember(routeId, { info })
-      } finally {
-        session.close()
-      }
+      const opened = await openPairingSession(this.deps.serverUrl(), this.token, setting.pairing)
+      session = opened
+      const info = await opened.call<BackupServerInfo>('info', {}, REACH_TIMEOUT_MS)
+      reach = { at: Date.now(), ok: true, ms: Date.now() - from }
+      this.remember(routeId, { info })
+      await this.askOn(routeId, () => Promise.resolve(opened), REACH_TIMEOUT_MS)
     } catch (error) {
+      session?.close()
+      session = null
       const upTo = error instanceof BackupLinkError ? (error.upTo ?? 'backup-server') : undefined
       reach = { at: Date.now(), ok: false, ms: Date.now() - from, upTo, error: error instanceof Error ? error.message : String(error) }
       this.remember(routeId, { status: null, error: reach.error })
-      // Nothing waits on a kept connection over the same way for its minute.
-      this.forgetSession(routeId)
     }
+    await this.keepInstead(routeId, session)
     this.reached.set(routeId, reach)
     log.info(`checked the way to ${setting.label}: ${reach.ok ? `reachable, ${reach.ms} ms` : `not reachable (${reach.upTo ?? 'unknown'}): ${reach.error}`}`)
-    if (reach.ok) await this.ask(routeId)
-    else this.changed()
+    this.changed()
     return reach
   }
 
@@ -632,6 +639,24 @@ export class Backups {
       }
     }
     return found
+  }
+
+  /**
+   * `session` in place of the one kept open, or none: the next question opens one. Not while someone waits for an answer on
+   * the one kept - a backup under way was told as failed though it went on (1.2.2).
+   */
+  private async keepInstead(routeId: string, session: BackupSession | null): Promise<void> {
+    const kept = this.sessions.get(routeId)
+    // Somebody is to ask something on one still being opened.
+    const opening = new Promise<'opening'>((resolve) => window.setTimeout(() => resolve('opening'), 0))
+    const known = kept ? await Promise.race([kept.catch(() => null), opening]) : null
+    const busy = known === 'opening' || (known !== null && known.open && !known.idle)
+    if (busy || !this.server(routeId) || this.sessions.get(routeId) !== kept) {
+      session?.close()
+      return
+    }
+    this.forgetSession(routeId)
+    if (session) this.sessions.set(routeId, Promise.resolve(this.toKeep(session)))
   }
 
   private forgetSession(routeId: string): void {

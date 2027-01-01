@@ -26,7 +26,7 @@ export function describeReach(reach: BackupReach | null, when: (at: number) => s
   if (reach.ok) return `Reachable. It answered ${when(reach.at)}, after ${seconds(reach.ms)}.`
   const asked = `Not reachable, tried ${when(reach.at)}.`
   if (reach.upTo === 'nothing') {
-    return `${asked} This device does not reach your sync server, and the way to the backup server goes through it. Check this device's network, and that the sync server runs.`
+    return `${asked} This device does not reach your sync server, and the way to the backup server goes through it. Check this device's network, and that the sync server runs. If your notes sync all the same, something in front of the server, such as a reverse proxy, does not let the address /relay through.`
   }
   if (reach.error === NOT_CONNECTED) {
     return `${asked} Your sync server answers, but the backup server is not connected to it: switched off, without a network, or it let go of this vault. Where it runs, "mycel-backup check" tries its way to the sync server step by step.`

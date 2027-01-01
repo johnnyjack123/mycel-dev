@@ -1619,6 +1619,32 @@ try {
     const route = replacing.routeId
     const answered = await A4.backups.checkReach(route)
     check(answered.ok && A4.backups.view(route)?.reach === answered && A4.backups.view(route)?.status !== null, 'the way to the backup server is checked: it answers', answered)
+    // The connection kept open gone without a word: asked on it, the check went on for a minute and then said both (1.2.2).
+    type Kept = { call(method: string): Promise<unknown>; socket: { send(data: string): void } }
+    const kept = (): Promise<Kept> => (A4.backups as unknown as { session(routeId: string): Promise<Kept> }).session(route)
+    const silent = await kept()
+    silent.socket.send = () => undefined
+    const from = Date.now()
+    const anew = await A4.backups.checkReach(route)
+    const seen = A4.backups.view(route)
+    check(anew.ok && Date.now() - from < 10_000 && seen?.error === null && seen.status !== null, 'with the connection kept gone silent, it answers at once all the same, and nothing says otherwise', [anew, seen?.error])
+    check((await kept()) !== silent, 'and the connection that answered is the one kept')
+    // Somebody waiting for an answer on the connection kept: a check that fails takes nothing from them.
+    const live = await kept()
+    const sends = live.socket.send.bind(live.socket)
+    live.socket.send = (data) => void setTimeout(() => sends(data), 1_000)
+    const waited = live.call('status').then(
+      () => 'answered',
+      (error: Error) => error.message
+    )
+    const deps = (A4.backups as unknown as { deps: { serverUrl: () => string } }).deps
+    const { serverUrl } = deps
+    deps.serverUrl = () => 'ws://127.0.0.1:9'
+    const lost = await A4.backups.checkReach(route)
+    deps.serverUrl = serverUrl
+    check(!lost.ok && (await waited) === 'answered', 'a check that fails leaves the connection to whoever waits for an answer on it', [lost, await waited])
+    live.socket.send = sends
+
     await second.close()
     const off = await A4.backups.checkReach(route)
     check(!off.ok && off.upTo === 'sync-server' && off.error === NOT_CONNECTED, 'switched off, it is the backup server that is missing, not the sync server', off)

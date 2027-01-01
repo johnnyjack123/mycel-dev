@@ -156,7 +156,8 @@ someone's notes. Treat them as rules, not preferences.
     every keystroke. And no file becomes the note that is to lie at its place because the names agree: only this device's state,
     or the person joining, says that it is that note (`isForeign`, `freePlace`, 1.1.24) - a private note was folded into an own
     shared one. So the vault index says that a note is shared, and the server has that, before anyone else is given it
-    (`Sharing.markShared`, 1.2.1): said afterwards, a device starting in between did the same. And two names a case apart are one place: renamed so while Mycel was not
+    (`Sharing.markShared`, 1.2.1; for a note joining a folder people have too, 1.2.2): said afterwards, a device starting in between did
+    the same. The mark stays while anyone has the note, by its folder too, whom the server's list of its members does not name (1.2.2). And two names a case apart are one place: renamed so while Mycel was not
     running, a note is told as renamed, never taken in as a second one (`Moves.followCase`), and a folder renamed so elsewhere is
     renamed as a folder here (`FolderCase`): its files moved one by one, on Windows it keeps its old name (audit 18, M2).
 14. **Nothing readable leaves the device.** Frames, snapshots, presence, titles
@@ -1746,8 +1747,9 @@ between two snapshots, never a merge.
   release's entry added to the root's `versions.json`, which lists releases alone (`test:load` checks the root names no
   newer version than the plugin, and CI that a release tag, both manifests and the root's `versions.json` agree). Push
   the tag on the release branch's last commit, and run `mirror.mjs main` only once the release is out: earlier, Obsidian would
-  offer a version whose release does not exist yet. 1.0.1 was the review's fix, before this rule; 1.1.1 the exception to
-  it (the user, 2026-12-15), named in `build.yml`.
+  offer a version whose release does not exist yet. 1.0.1 was the review's fix, before this rule; its exceptions
+  are 1.1.1 (the user, 2026-12-15) and 1.2.2 (the user, 2027-01-01: a private note could reach whom another was shared with),
+  named in `build.yml`; its changes were read once by a fresh agent instead of audited.
 - **Every release says what is new in it** (the user, 2027-01-01): `docs/releases/<version>.md`, since the release before, for the
   person who installs it - so short that it gets read, with everything that matters to them: new, better, what to do when
   updating. No internals, no audit numbers. `mirror.mjs` refuses a release without it and puts it at the top of the notes.
