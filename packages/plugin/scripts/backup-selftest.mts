@@ -27,6 +27,7 @@ const { TarWriter } = await import('../../backup/src/tar.js')
 const { TarHasher } = await import('../../backup/src/tarcheck.js')
 const { alignTrusted, copyPath, TrustedRefused } = await import('../../backup/src/trusted.js')
 const { startBackupServer } = await import('../../backup/src/server.js')
+const { Backups } = await import('../src/backup/Backups.js')
 const { Invites } = await import('../../backup/src/invites.js')
 const { readStatus } = await import('../../backup/src/status.js')
 /** The operator's command, as the image has it. */
@@ -51,6 +52,17 @@ silence(true)
 const root = mkdtempSync(join(tmpdir(), 'oc-backup-selftest-'))
 const run = Date.now().toString(36)
 let port = 0
+
+/** A port nothing listens on - not 9, which fetch refuses outright as a "bad port". */
+function portNobodyHas(): Promise<number> {
+  return new Promise((resolve) => {
+    const probe = createServer()
+    probe.listen(0, '127.0.0.1', () => {
+      const { port: free } = probe.address() as { port: number }
+      probe.close(() => resolve(free))
+    })
+  })
+}
 
 async function serve(dataDir: string) {
   const server = await startServer(
@@ -1007,19 +1019,13 @@ try {
       })
     const invited = await operator(['invite', 'from', 'the', 'shell'])
     check(invited.includes('The backup server answers it at') && !invited.includes('BUT'), '"invite" waits until the running backup server answers it, and says so', invited)
+    check((await operator([])).startsWith('usage:'), 'without a command it says what there is, and starts no second backup server beside the one running')
     const shown = await operator(['status'])
     check(/connected since/.test(shown) && /from the shell .* answered/.test(shown) && !shown.includes('NOT answered'), '"status" shows the connection and every invitation answered', shown)
     {
       // One that cannot reach the sync server says so, and why - where the device only heard "not connected".
       const lonely = join(root, 'backup-unreachable')
-      // A port nothing listens on - not 9, which fetch refuses outright as a "bad port".
-      const closedPort = await new Promise<number>((resolve) => {
-        const probe = createServer()
-        probe.listen(0, '127.0.0.1', () => {
-          const { port: free } = probe.address() as { port: number }
-          probe.close(() => resolve(free))
-        })
-      })
+      const closedPort = await portNobodyHas()
       const unreachable = await startBackupServer({
         server: `ws://127.0.0.1:${closedPort}`,
         dataDir: lonely,
@@ -1581,19 +1587,21 @@ try {
 
     // A vault has one backup server: connecting another replaces the one it had.
     const secondData = join(root, 'backup-server-3')
-    const second = await startBackupServer({
-      server: `ws://127.0.0.1:${port}`,
-      dataDir: secondData,
-      encryptedRoot: join(root, 'second-encrypted'),
-      decryptedRoot: join(root, 'second-decrypted'),
-      workDir: join(root, 'ram-3'),
-      resticBinary: RESTIC,
-      name: 'second backup server',
-      version: 'test',
-      tickMs: 100,
-      watchMs: 100,
-      now: () => clock
-    })
+    const startSecond = (): ReturnType<typeof startBackupServer> =>
+      startBackupServer({
+        server: `ws://127.0.0.1:${port}`,
+        dataDir: secondData,
+        encryptedRoot: join(root, 'second-encrypted'),
+        decryptedRoot: join(root, 'second-decrypted'),
+        workDir: join(root, 'ram-3'),
+        resticBinary: RESTIC,
+        name: 'second backup server',
+        version: 'test',
+        tickMs: 100,
+        watchMs: 100,
+        now: () => clock
+      })
+    let second = await startSecond()
     stops.push(() => second.close())
     const replacing = await A4.backups.connect(await second.invite('replacing'), newPassword, '')
     check(
@@ -1606,6 +1614,22 @@ try {
       'the first is told to forget the vault, and the new one waits for a task of its own'
     )
     check(existsSync(join(encryptedRoot, vaultId, 'config')), "the first one's backups stay where they are")
+
+    // *Check reachability* (1.2.1): the whole way tried anew, and which part of it is at fault.
+    const route = replacing.routeId
+    const answered = await A4.backups.checkReach(route)
+    check(answered.ok && A4.backups.view(route)?.reach === answered && A4.backups.view(route)?.status !== null, 'the way to the backup server is checked: it answers', answered)
+    await second.close()
+    const off = await A4.backups.checkReach(route)
+    check(!off.ok && off.upTo === 'sync-server' && off.error === NOT_CONNECTED, 'switched off, it is the backup server that is missing, not the sync server', off)
+    check(A4.backups.view(route)?.error === NOT_CONNECTED, 'and nothing says it is reachable any more')
+    const nobodyThere = `ws://127.0.0.1:${await portNobodyHas()}`
+    const astray = new Backups({ ...A4.backupsDeps(), serverUrl: () => nobodyThere })
+    const nowhere = await astray.checkReach(route)
+    check(!nowhere.ok && nowhere.upTo === 'nothing', 'a sync server this device does not reach is told apart', nowhere)
+    second = await startSecond()
+    check(await eventually(async () => (await A4.backups.checkReach(route)).ok, 15_000), 'switched on again, it is reachable again')
+
     await A4.backups.disconnect(replacing.routeId)
     check(A4.backups.servers().length === 0 && A4.settings?.backupTask(replacing.routeId) === null, 'disconnecting on any device takes it out of the settings')
     check(!second.service.has(vaultId), 'and the backup server forgets the vault')

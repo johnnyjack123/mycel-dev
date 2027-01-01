@@ -52,6 +52,8 @@ import { log } from '../log.js'
 
 const STALE_RETRIES = 5
 const STALE_WAIT_MS = 300
+/** How long sharing a folder waits until this account's other devices can learn of it: every note of it is marked at once. */
+const FOLDER_TOLD_MS = 30_000
 /** How often a folder notes wait for is asked about again (`recheckWaiting`). */
 const WAITING_RECHECK_MS = 30_000
 /**
@@ -2565,6 +2567,8 @@ export class Folders {
     if (opened.index.linkedFiles) {
       for (const { docId, entry } of this.index.live()) if (inside(entry.path, path)) this.sharing.approveFilesOf(docId, folderId)
     }
+    // That the folder and its notes are shared reaches this account's other devices first, as for a note (1.2.1).
+    await this.sharing.devicesKnow(FOLDER_TOLD_MS)
     const title = await this.keys.sealTitle(folderId, opened.index.name || baseName(path), recipientKey)
     const wasWriter = this.sharing.roleOf(folderRoom(folderId), account) === 'write'
     let since = 0
@@ -2857,6 +2861,7 @@ export class Folders {
     const opened = await this.ready(folderId)
     if (!opened) throw new Error('The server is not reachable.')
     await this.takeIn(folderId, path, opened.index, at, () => undefined)
+    await this.sharing.devicesKnow(FOLDER_TOLD_MS)
     const room = folderRoom(folderId)
     const { record, bundle, access, recipient } = await this.sharing.prepareLink(room, role, expires, label, opened.index.name || baseName(path), at)
     try {

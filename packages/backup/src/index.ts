@@ -1,6 +1,6 @@
 // The backup server, as the image runs it, and its operator's commands.
 //
-//   mycel-backup                     run: register at the sync server, back up on schedule and on request
+//   mycel-backup run                 register at the sync server, back up on schedule and on request
 //   mycel-backup invite [label]      a one-time invitation for one person to connect one vault
 //   mycel-backup status              whether it reaches the sync server, and which invitations it answers
 //   mycel-backup check               try the way to the sync server's relay from here, now, step by step
@@ -31,7 +31,7 @@ const env = process.env
 const dataDir = env.MYCEL_BACKUP_DATA ?? '/data'
 
 const USAGE = `usage:
-  mycel-backup                     run the backup server
+  mycel-backup run                 run the backup server, as the container does by itself
   mycel-backup invite [label]      a one-time invitation for one person to connect one vault (valid 7 days)
   mycel-backup status              whether it reaches the sync server, and which invitations it answers
   mycel-backup check               try the way to the sync server's relay from here, now, step by step

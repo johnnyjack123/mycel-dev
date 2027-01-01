@@ -1239,6 +1239,25 @@ check(
   proto.then = chained
 }
 
+// *Check reachability* in the Backups tab (1.2.1): what it found, and what to look at.
+{
+  const { describeReach, NOT_CONNECTED } = await import('../src/backup/reach.js')
+  const say = (reach: Parameters<typeof describeReach>[0]): string => describeReach(reach, () => 'today 10:24')
+  check(
+    say({ at: 1, ok: true, ms: 312 }) === 'Reachable. It answered today 10:24, after 0.3 seconds.' &&
+      say({ at: 1, ok: true, ms: 20 }).endsWith('after 0.1 seconds.') &&
+      say({ at: 1, ok: true, ms: 1_100 }).endsWith('after 1 second.') &&
+      say({ at: 1, ok: true, ms: 2_900 }).endsWith('after 3 seconds.'),
+    'a backup server that answers is said to be reachable, and how soon it answered',
+    say({ at: 1, ok: true, ms: 312 })
+  )
+  const failed = (upTo: 'nothing' | 'sync-server' | 'backup-server' | undefined, error: string): string => say({ at: 1, ok: false, ms: 5, upTo, error })
+  check(failed('nothing', 'the connection to the sync server closed').includes('does not reach your sync server'), 'no network, or no sync server: it says so')
+  check(failed('sync-server', NOT_CONNECTED).includes('the backup server is not connected to it'), 'a backup server that is off is told apart from that')
+  check(failed('backup-server', 'the backup server did not answer in time').includes('the backup server did not answer in time'), 'one that answers wrongly is named with what it said')
+  check(failed(undefined, 'Sign in first.') === 'Not reachable, tried today 10:24. Sign in first.', 'anything else is said as it is', failed(undefined, 'Sign in first.'))
+}
+
 // The checks card in the Backups tab (1.1.3): what the backup server's last runs found, in words, and the share.
 {
   const { checksCard } = await import('../src/backup/ChecksCard.js')
