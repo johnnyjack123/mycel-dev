@@ -2,6 +2,7 @@ import { Platform, TFile, TFolder, type App, type DataAdapter, type TAbstractFil
 import {
   roomKind,
   roomSubject,
+  indexRoom,
   settingsRoom,
   type FolderNotice,
   type Notice as ServerNotice,
@@ -291,6 +292,7 @@ export class SyncSession {
     const held = host.heldLock()
     if (held) socket.holdLock(held)
     this.socket = socket
+    index.setDevice(host.device().id, () => socket.connected && socket.isSynced(indexRoom(vault.vaultId)))
     const history = host.history(vault.vaultId)
     this.history = history
 

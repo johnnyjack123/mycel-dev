@@ -8,6 +8,38 @@ the suite run, the new checks seen failing (and nothing else), the fix restored.
 
 ## 1.3 - patches after 1.2.0
 
+- **1.2.3** (2027-01-01, branch `fix/half-loaded`) - what the user met setting up a phone with 1.2.0, found in the phone's log:
+  - **Half of a note was taken for the note.** A device waits five seconds for the server's answer about a note; a phone that
+    opens hundreds at once has part of some by then. Only an empty one counted as unknown (invariant 1). A file was made of the half,
+    and where the file was there with nothing agreed on yet - Obsidian had been ended in the middle of the first sync -, the whole
+    text was merged into the half: once the rest arrived, the note said it all twice, on every device, as *Compare versions*. Now it
+    counts as unknown until the device had all of it once, and as long as it is behind what its file agreed with
+    (`DocHandle.whole`, `DocStore.holdsWhole`): when reconciling, with an editor open, when pulling, and when two notes at one path
+    are folded together (`mergeDuplicates`, which did not ask at all).
+  - **Ended while a file was made from the server,** the start found a file nothing was agreed on for. What it is made of is written
+    down first now, so what anything changed in it since is an edit, and one written no further than its beginning is written whole
+    (`DocStore.unfinished`) - a file that is another one altogether still merges without a base (invariant 3).
+  - **Files made from the server carried the time they were written** when the note had been read before - let go of since, which
+    after 20 notes each is, or in an earlier run. A plugin that stamps what changed (*Update time on Edit*) then stamped it anew, on
+    every device: 96 notes on that phone. The time is the note's last change now (`remoteChangeTime`).
+  - A place in a room's log is written behind the document it belongs to, in one IndexedDB transaction over both: a system that ends
+    Obsidian could have kept the place and not the text before it.
+  - The joining window marks the button pressed for all moved pairs, as long as it is what all of them say. `test:sync`.
+  - *Copy the log* says what the file explorer shows of the marks of notes to compare: the user's phone shows none, and neither
+    Obsidian's phone layout nor a real sync in it does the same (`ReviewMarks.describe`).
+  - `audit22/half-loaded.mts`: a frame that takes longer to get through than a device waits; five of its six failing before.
+  - **A private note made without a network went to the people another was shared with.** In every version: a device offline makes
+    `Plan.md`, another device of the account makes its own `Plan.md` and shares it. Both took the same id from the path (invariant 5),
+    so the first one's text went into the shared note once it was back online. Found by the agent that read 1.2.1. For the same
+    reason two notes made as "Untitled" and named since became one, under one of their names. A note made while this device does not
+    know what the others made - not connected, or the vault index not caught up - has an id of this device's own now
+    (`VaultIndex.ensure`, `apartId`, `IndexEntry.madeApart`). Two private notes at one path still become one, as a daily note made on
+    two devices should, each line in it once: the device that made the later-known one folds it in, no other, or its text came in
+    twice. One that others have too keeps its place, and the private one lies beside it as "own copy". Nothing is folded or moved
+    before the whole index is known (`mergeDuplicates`): entry by entry, it says a note is there before it says that others have it.
+    `audit22/made-offline.mts`, eight rounds; the two with a note shared and the one of "Untitled" failing before.
+  - Known and left: a network gone without a word is noticed after ten seconds, on a phone after twenty-five (`Liveness`). A note made
+    in that time still takes its id from the path alone. And each device is protected by its own version: one not updated yet is not.
 - **1.2.2** (2027-01-01, branch `release/1.2.2`; **released**, the user's exception to releases from minor versions alone) - what a fresh
   agent found reading 1.2.1's changes once before the release. `audit22/told-before-given.mts` has the first five, each failing before:
   - **A folder's note lost its mark as shared** when giving it to one more person failed - trying it without a network was enough - and

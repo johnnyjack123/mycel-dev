@@ -119,7 +119,11 @@ the user runs the new setup and reports back. Each finding or wish was a version
 | 1.0.10 | 12-10 | 1.1, stages 3 and 4: a shared folder through a link - made and revoked like a note's, listed in the folder's access window; the page's tree, creating, renaming and moving notes; pictures in notes and folders, read-only; the page offline - rooms kept in the browser, opened without a network, a banner, a server restored, an ended link's unsent changes as Markdown. |
 
 **Next** (what came before it is in `docs/CHANGELOG.md`):
-1. A patch: the five low findings of the last audit and the three older things seen on its way (`docs/AUDIT22.md`), and what
+1. 1.2.3, built on `fix/half-loaded`: what the user met setting up a phone, and a private note made offline that went into a
+   shared one. Whether it is released as another exception, the user decides (`docs/releases/1.2.3.md` is written). To see on the
+   phone with it: the marks of notes to compare in its file explorer, which were missing there and nowhere else - *Copy the log*
+   says now what the explorer shows of them.
+2. A patch: the five low findings of the last audit and the three older things seen on its way (`docs/AUDIT22.md`), and what
    1.2.0 showed in Obsidian itself (2026-12-31), none of it losing or giving away anything:
    - a shared *folder*'s notes keep the links they held unnamed (`LinkClaims.claimAll` runs for a note shared on its own, not in
      `Folders.share` nor for a note moved in): the other person sees no mark, and such a link opens their own note of that name;
@@ -128,8 +132,8 @@ the user runs the new setup and reports back. Each finding or wish was a version
    - the notice that nothing syncs until one chooses how the vault joins stays after the device joined;
    - the link's page draws another guest's selection grey: its colour is a `style` attribute, which the page's policy refuses;
    - on an update of the plugin the new instance does not wait for the old one to have written its state.
-2. The phone with the user's large vault, and what "Still to try on devices" names.
-3. What the user finds is fixed as patches.
+3. The phone with the user's large vault, and what "Still to try on devices" names.
+4. What the user finds is fixed as patches.
 
 Left since the audits before 1.0.0 (`docs/AUDIT7.md`, known and left): a member who leaves on their own keeps their role in
 the owner's record; `renewFor` never rotates a note in a folder the person is not a member of; the "not connected" mark for

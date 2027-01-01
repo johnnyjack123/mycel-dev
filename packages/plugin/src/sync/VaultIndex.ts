@@ -70,6 +70,10 @@ export class VaultIndex {
   private readonly folderListeners = new Set<() => void>()
   private readonly derive: DeriveDocId
   private scheme: (path: string) => IdScheme | null = () => null
+  private device = ''
+  /** The notes this device made apart (`IndexEntry.madeApart`), by where they lie. */
+  private readonly apartHere = new Map<string, string>()
+  private upToDate: () => boolean = () => true
 
   /**
    * `derive` defaults to hashing the vault id and path; with an account it is
@@ -95,6 +99,28 @@ export class VaultIndex {
     this.scheme = scheme
   }
 
+  /**
+   * While this device does not know what the others made - the index not caught up -, a note made here gets an id of this
+   * device's own. By its path alone it had the id of the note another device made there meanwhile, and back online the
+   * two were one: a private one went to everyone the other was shared with by then (1.2.3).
+   */
+  setDevice(device: string, upToDate: () => boolean): void {
+    this.device = device
+    this.upToDate = upToDate
+    this.rebuild()
+  }
+
+  /** The note this device made at a path while it did not know what the others had there, if it lies there still. */
+  madeApartHere(path: string): string | undefined {
+    return this.apartHere.get(path)
+  }
+
+  /** Whether another device made this note while it did not know what was here, and has it to fold into what is. */
+  madeApartElsewhere(docId: string): boolean {
+    const madeOn = this.files.get(docId)?.madeApart
+    return madeOn !== undefined && madeOn !== this.device
+  }
+
   onChange(listener: () => void): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
@@ -103,9 +129,13 @@ export class VaultIndex {
   private rebuild(): void {
     this.byPath.clear()
     this.byKey.clear()
+    this.apartHere.clear()
     this.files.forEach((entry, docId) => {
       if (entry.deletedAt) return
-      this.byPath.set(entry.path, docId)
+      // Of two at one path the one that stays there (`duplicatePaths`), on every device the same.
+      const other = this.byPath.get(entry.path)
+      if (other === undefined || docId < other) this.byPath.set(entry.path, docId)
+      if (entry.madeApart !== undefined && entry.madeApart === this.device) this.apartHere.set(entry.path, docId)
       const key = pathKey(entry.path)
       const paths = this.byKey.get(key)
       if (paths) paths.push(entry.path)
@@ -166,29 +196,51 @@ export class VaultIndex {
   async ensure(path: string, onCreated?: (docId: string) => void, own = false): Promise<string> {
     const existing = this.docIdForPath(path)
     if (existing) return existing
-    const docId = await this.nextId(path, own)
+    const inFolder = own ? null : await this.folderId(path)
+    const apart = inFolder === null && !this.upToDate()
+    const docId = inFolder ?? (apart ? await this.apartId(path) : await this.vaultId(path))
     // Another caller may have registered this path while the id was hashed.
     const raced = this.docIdForPath(path)
     if (raced) return raced
     this.doc.transact(() => {
-      this.files.set(docId, { path, updatedAt: Date.now() })
+      this.files.set(docId, { path, updatedAt: Date.now(), ...(apart ? { madeApart: this.device } : {}) })
     }, 'local')
     onCreated?.(docId)
     return docId
   }
 
-  /** The id `ensure` would give a new document at this path, without registering it. */
-  async nextId(path: string, own = false): Promise<string> {
-    const scheme = own ? null : this.scheme(path)
-    if (scheme) {
-      // Without the folder's key - not handed over yet - the vault's own will do;
-      // the note still joins the folder, under an id nobody else derives.
-      let docId = await scheme.derive(0)
-      for (let generation = 1; docId && (this.files.has(docId) || scheme.taken(docId)); generation += 1) {
-        docId = await scheme.derive(generation)
-      }
-      if (docId) return docId
+  /** An id free for a new document at this path, without registering it. */
+  async nextId(path: string): Promise<string> {
+    return (await this.folderId(path)) ?? (await this.vaultId(path))
+  }
+
+  /**
+   * By the scheme of the shared folder the path is in. Null outside one, and without the folder's key - not handed over
+   * yet -: the vault's own id will do then; the note still joins the folder, under an id nobody else derives.
+   */
+  private async folderId(path: string): Promise<string | null> {
+    const scheme = this.scheme(path)
+    if (!scheme) return null
+    let docId = await scheme.derive(0)
+    for (let generation = 1; docId && (this.files.has(docId) || scheme.taken(docId)); generation += 1) {
+      docId = await scheme.derive(generation)
     }
+    return docId
+  }
+
+  /**
+   * No other device derives it, and it sorts after every other: of two notes at one path the first by id stays, and that
+   * is then the one the others have, also by a device whose version knows nothing of this.
+   */
+  private async apartId(path: string): Promise<string> {
+    // No path has a line break in it.
+    const derive = async (generation: number): Promise<string> => `ffff${(await this.derive(`${path}\n${this.device}`, generation)).slice(4)}`
+    let docId = await derive(0)
+    for (let generation = 1; this.files.has(docId); generation += 1) docId = await derive(generation)
+    return docId
+  }
+
+  private async vaultId(path: string): Promise<string> {
     let docId = await this.derive(path, 0)
     for (let generation = 1; this.files.has(docId); generation += 1) {
       docId = await this.derive(path, generation)

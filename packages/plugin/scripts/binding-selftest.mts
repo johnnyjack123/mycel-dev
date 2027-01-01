@@ -948,6 +948,27 @@ check(
     decision
   )
   join.close()
+
+  // Which button for all of them was pressed is seen afterwards (1.2.3), and as long as it is what all of them say.
+  const alike = { ...questions[3], candidates: [{ ...questions[3].candidates[0], alike: 1 }] }
+  const many = ['m1', 'm2', 'm3'].map((id) => ({ ...alike, id }))
+  const again = new JoinModal({} as never, { vaultName: 'Vault', backupFolder: 'backups', retentionDays: () => 7, again: () => undefined }, () => undefined)
+  void again.ask({ ...plan, moves: many } as never)
+  const active = (): string =>
+    Array.from(again.contentEl.querySelectorAll('.mycel-join-for-all button'))
+      .filter((each) => each.classList.contains('is-active') && each.getAttribute('aria-pressed') === 'true')
+      .map((each) => each.textContent)
+      .join()
+  check(again.contentEl.querySelectorAll('.mycel-join-for-all button').length === 3 && active() === '', 'three buttons for all pairs, none of them chosen', active())
+  button(again.contentEl, "All the same: the server's places")?.click()
+  check(active() === "All the same: the server's places", 'the one pressed is marked', active())
+  const firstPair = again.contentEl.querySelector<HTMLSelectElement>('.mycel-join-move select')
+  if (firstPair) firstPair.value = 'different'
+  firstPair?.dispatchEvent(new window.Event('change'))
+  check(active() === '', 'one pair said otherwise: none of them holds for all', active())
+  button(again.contentEl, 'All different')?.click()
+  check(active() === 'All different', 'another pressed: that one is marked, and it alone', active())
+  again.close()
 }
 
 /// --- The share windows' people (1.0.14): tiles picked several at once, what the choice means, the access as buttons ---

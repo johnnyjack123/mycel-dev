@@ -15,6 +15,7 @@ import {
 } from '@mycel/shared'
 import { additiveEdits, reconcile, type ReconcileOutcome } from './Reconciler.js'
 import { matchesGlob } from './glob.js'
+import { ALIKE_LOW, alikeLines } from './Moves.js'
 import { FORK_ORIGIN, RESTORE_ORIGIN, SYNC_ORIGIN } from './origin.js'
 import { seedUpdate } from './seed.js'
 import { KeptNames, keptNameNotice, numbered, renameInRounds, StuckDeletes, stuckDeleteNotice, type PendingRename } from './renames.js'
@@ -44,6 +45,9 @@ export interface DocStoreOptions {
   syncTimeoutMs: number
   writeDebounceMs: number
 }
+
+/** How long a note made on a device without a network is left to that device to fold into the one that lies at its path. */
+const FOLD_LEFT_MS = 24 * 60 * 60 * 1000
 
 /** Where the store gets its keys; the account's key ring in the plugin. */
 export interface DocAccess {
@@ -521,7 +525,7 @@ export class DocStore {
 
   private async writeFile(docId: string, file: TFile, text: string, fromRemote = false): Promise<void> {
     this.rememberOwnWrite(docId, text)
-    const mtime = fromRemote ? this.remoteChangeTime(docId) : null
+    const mtime = fromRemote ? await this.remoteChangeTime(docId) : null
     this.changedAt.delete(docId)
     await this.app.vault.modify(file, text, mtime === null ? undefined : { mtime })
   }
@@ -539,10 +543,16 @@ export class DocStore {
     else this.changedAt.set(docId, Math.max(known ?? 0, authorTs))
   }
 
-  /** When the changes a file is about to show were made elsewhere; null when any was made here, or never in the future. */
-  private remoteChangeTime(docId: string): number | null {
-    const at = this.changedAt.get(docId)
-    return at === null || at === undefined ? null : Math.min(at, Date.now())
+  /**
+   * When the changes a file is about to show were made elsewhere, never in the future; null when any was made here. A note
+   * read before - let go since, or in an earlier run - says it by its last change: a phone new to a vault reads every note to
+   * compare and holds few of them, and its files came with the time they were written, for a plugin that stamps what
+   * changed to stamp a hundred of them anew on every device (1.2.3).
+   */
+  private async remoteChangeTime(docId: string): Promise<number | null> {
+    const noted = this.changedAt.get(docId)
+    const at = noted === undefined ? await this.lastChange(docId) : noted
+    return at === null ? null : Math.min(at, Date.now())
   }
 
   // --- lifecycle -------------------------------------------------------------
@@ -642,6 +652,8 @@ export class DocStore {
     this.refreshedListeners.clear()
     if (this.evictTimer !== null) window.clearTimeout(this.evictTimer)
     this.evictTimer = null
+    if (this.duplicatesTimer !== null) window.clearTimeout(this.duplicatesTimer)
+    this.duplicatesTimer = null
     this.oldNames.stop()
     this.stuck.stop()
     for (const timer of this.writeTimers.values()) window.clearTimeout(timer)
@@ -1222,8 +1234,18 @@ export class DocStore {
 
   /** The note a path of this vault is, by the same rule. */
   private idAt(path: string): string | undefined {
-    const docId = this.oldNames.idAt(path) ?? this.index.docIdForPath(path)
+    const docId = this.oldNames.idAt(path) ?? this.ofTwo(path) ?? this.index.docIdForPath(path)
     return docId !== undefined && this.displaced.has(docId) ? undefined : docId
+  }
+
+  /**
+   * With two notes at one path, until they are one or one has moved aside: the one whose file this device has there. One
+   * made here without a network is recorded nowhere but in the index: its file never agreed with anything.
+   */
+  private ofTwo(path: string): string | undefined {
+    const had = this.state.docAt(path)
+    if (had === undefined) return this.index.madeApartHere(path)
+    return this.index.pathFor(had) === path ? had : undefined
   }
 
   /**
@@ -1527,6 +1549,31 @@ export class DocStore {
     return false
   }
 
+  /**
+   * Whether what is here of a note the server did not answer for is the note: all of it (`DocHandle.whole`), and not behind
+   * where its file agreed with it last - what the system had not written yet when it ended Obsidian is missing here.
+   */
+  private holdsWhole(docId: string, handle: DocHandle): boolean {
+    const agreed = this.state.get(docId)
+    const behind = agreed?.framesOnly === true && agreed.seq !== undefined && handle.lastSeq < agreed.seq
+    return handle.text().length > 0 && handle.whole && !behind
+  }
+
+  /**
+   * What became of a file `pull` was making when Obsidian ended: nothing was agreed on yet, only what it was made of is
+   * known. `torn`: the beginning of that, written no further. `other`: not that file - its base is no base, and goes, or
+   * all of the note would count as deleted in whatever lies there. Null: the file made, edited since or not.
+   */
+  private async unfinished(docId: string, local: string): Promise<'torn' | 'other' | null> {
+    if (this.state.get(docId)) return null
+    const made = await this.state.baseText(docId)
+    if (made === null || made === local || this.index.deleted().some(({ entry }) => entry.forkedTo === docId)) return null
+    if (local.length > 0 && made.startsWith(local)) return 'torn'
+    if (alikeLines(made, local) >= ALIKE_LOW) return null
+    await this.state.dropBaseText(docId)
+    return 'other'
+  }
+
   /** `outside`: the file came into an excluded folder just now, with something written into it before (`followRename`). */
   private async reconcileFile(docId: string, file: TFile, overwritten = false, outside = false): Promise<void> {
     // The index may have moved the note on while this waited for the lock,
@@ -1559,8 +1606,8 @@ export class DocStore {
 
     // Not reaching the server means the document state is unknown. Seeding or
     // merging against it could duplicate the note or delete the other side's
-    // work, so only an exact match is safe to act on.
-    if (!remoteKnown && remote.length === 0) {
+    // work, so only an exact match is safe to act on. Half of it here is as unknown as none.
+    if (!remoteKnown && !this.holdsWhole(docId, handle)) {
       if (local.length > 0) {
         log.warn(`server unreachable, leaving ${file.path} untouched`)
       }
@@ -1574,6 +1621,13 @@ export class DocStore {
       return
     }
     if (await this.heldEmpty(docId, file, local, remote, overwritten)) return
+    if ((await this.unfinished(docId, local)) === 'torn') {
+      await this.backups.write(file.path, 'local', local)
+      await this.writeFile(docId, file, remote, true)
+      await this.recordAgreement(docId, file, remote)
+      log.info(`${file.path}: only its beginning was written when Obsidian ended, written whole`)
+      return
+    }
 
     if (this.isReadOnly(docId)) {
       // Someone else's note, shared to read. The server refuses changes from
@@ -1697,10 +1751,12 @@ export class DocStore {
   private async settleShown(docId: string, file: TFile, handle: DocHandle, overwritten = false): Promise<void> {
     const remoteKnown = await this.answeredInTime(docId, handle)
     const local = await this.app.vault.read(file)
-    if (!remoteKnown && handle.text().length === 0) {
+    if (!remoteKnown && !this.holdsWhole(docId, handle)) {
       if (local.length > 0) log.warn(`server unreachable, leaving ${file.path} untouched`)
       return
     }
+    // Written no further than its beginning, it is merged without a base: the rest of the note was never deleted in it.
+    if (local !== handle.text() && (await this.unfinished(docId, local)) === 'torn') await this.state.dropBaseText(docId)
     if (local.length > 0 && local !== handle.text() && this.isForeign(docId, file.path, handle, this.wasEmpty.has(docId)) && (await this.baseFor(docId)) === null) {
       if (await this.giveWay(file, docId)) await this.pull(docId)
       return
@@ -2126,7 +2182,20 @@ export class DocStore {
    * looks exactly like sync being broken.
    */
   private async mergeDuplicates(): Promise<void> {
-    for (const duplicate of this.index.duplicatePaths()) {
+    const duplicates = this.index.duplicatePaths()
+    if (duplicates.length === 0) return
+    // Change by change, the index says a note is there before it says that others have it too: a private note was folded
+    // into one shared a moment later in the same log (1.2.3). So not before all of it is known.
+    if (!this.socket.isSynced(indexRoom(this.options.vaultId))) {
+      if (this.awaitingIndex) return
+      this.awaitingIndex = true
+      void this.whenIndexSynced().then(() => {
+        this.awaitingIndex = false
+        return this.applyRemoteIndexChanges()
+      })
+      return
+    }
+    for (const duplicate of duplicates) {
       const { path } = duplicate
       // Notes of different people - or of different shared folders - at one path are different notes: folded
       // together, one's text went into another's document (audit 2, H3). The group of the id every device
@@ -2142,28 +2211,62 @@ export class DocStore {
       for (const other of duplicate.docIds.filter((docId) => placeOf(docId) !== keeping)) await this.moveAside(other, path)
       const docIds = duplicate.docIds.filter((docId) => placeOf(docId) === keeping)
       if (docIds.length < 2) continue
-      const [winnerId, ...losers] = docIds as [string, ...string[]]
+      const [winnerId, ...rest] = docIds as [string, ...string[]]
+      // One made while its device had no network is that device's to fold in: two doing so at once put what only it says in
+      // twice. Not heard of for a day, any other does it.
+      const losers = rest.filter((docId) => !this.index.madeApartElsewhere(docId) || Date.now() - this.state.seenDeleted(docId) > FOLD_LEFT_MS)
+      if (losers.length === 0) continue
+      let folded = false
       await this.withLock(winnerId, async () => {
+        const known = async (docId: string, handle: DocHandle): Promise<boolean> =>
+          (await handle.whenRemoteReady(this.options.syncTimeoutMs)) || this.holdsWhole(docId, handle)
         const winner = await this.handleFor(winnerId)
-        await winner.whenRemoteReady(this.options.syncTimeoutMs)
+        if (!(await known(winnerId, winner))) return this.duplicatesLater(path)
 
         for (const loserId of losers) {
-          const text = await this.using(loserId, async (loser) => {
-            await loser.whenRemoteReady(this.options.syncTimeoutMs)
-            return loser.text()
-          })
+          const text = await this.using(loserId, async (loser) => ((await known(loserId, loser)) ? loser.text() : null))
+          if (text === null) {
+            this.duplicatesLater(path)
+            continue
+          }
           if (text.length > 0 && text !== winner.text()) {
             // Additive: the duplicate may hold edits nobody else has.
             await this.backups.write(path, 'local', text)
             this.applyToDocument(winner, mergeAdditively(winner.text(), text))
           }
+          const mine = this.ofTwo(path) === loserId
+          const agreed = this.state.docAt(path) === loserId
           this.index.markDeleted(loserId)
           await this.dropHandle(loserId)
           this.forget(loserId)
+          // The file here is the one folded in: what was written in it since is an edit of that text, not another version.
+          if (agreed) {
+            await this.state.setBaseText(winnerId, text)
+            this.state.set(winnerId, { path, mtime: 0, size: -1 })
+          }
+          if (mine) folded = true
+          log.info(`merged a duplicate of ${path}`)
         }
       })
-      log.info(`merged ${losers.length} duplicate(s) of ${path}`)
+      if (!folded) continue
+      const file = this.app.vault.getAbstractFileByPath(path)
+      if (file instanceof TFile) await this.syncFile(file, true)
+      // An editor showing it is bound to the note it is now.
+      for (const listener of this.readyListeners) listener()
     }
+  }
+
+  private awaitingIndex = false
+  private duplicatesTimer: number | null = null
+
+  /** Two notes at one path are folded together only once all of both is known: with half of one, the rest came in twice. */
+  private duplicatesLater(path: string): void {
+    log.info(`${path}: two notes lie here, and not all of them has arrived yet`)
+    if (this.duplicatesTimer !== null || !this.socket.connected) return
+    this.duplicatesTimer = window.setTimeout(() => {
+      this.duplicatesTimer = null
+      if (!this.stopped) void this.applyRemoteIndexChanges()
+    }, 2 * this.options.syncTimeoutMs)
   }
 
   /** A note out of another's way at `path`: renamed to a name of its own, its file along with it where this device has it. */
@@ -2173,12 +2276,13 @@ export class DocStore {
       // Outside any shared folder one of them lies in.
       const folder = this.index.entry(docId)?.folder ?? this.index.entry(this.index.docIdForPath(path) ?? '')?.folder ?? null
       const target = this.asidePath(path, folder)
-      const agreed = this.state.get(docId)?.path === path
+      const here = this.state.get(docId)?.path === path || this.ofTwo(path) === docId
       this.index.rename(docId, target)
       const file = this.app.vault.getAbstractFileByPath(path)
-      if (agreed && file instanceof TFile && this.exists(file)) {
+      if (here && file instanceof TFile && this.exists(file)) {
         await this.ensureFolder(parentOf(target))
         await this.app.vault.rename(file, target)
+        if (!this.agreed.has(docId)) void this.syncFile(file, true).catch((error: unknown) => log.error(`syncing ${target} failed`, error))
       }
       log.warn(`${path}: two different notes lay here; ${docId.slice(0, 8)} moved to ${target}`)
     })
@@ -2484,10 +2588,12 @@ export class DocStore {
     if (!path || this.stopped || this.isHeld(docId) || this.app.vault.getAbstractFileByPath(path)) return
     // Here already, under a name this device could give it.
     if (this.fileFor(docId) || this.clashes(docId, path)) return
+    // Another note stays at this path: this one goes into it, or aside, and is fetched where it lies then (1.2.3).
+    if (this.index.docIdForPath(path) !== docId) return
     const handle = await this.handleFor(docId)
     const remoteKnown = await this.answeredInTime(docId, handle)
     // Unknown, not empty. Tried again once the server answers, or with the next index change or reconnect.
-    if (!remoteKnown && handle.text().length === 0) return
+    if (!remoteKnown && !this.holdsWhole(docId, handle)) return
     if (this.index.pathFor(docId) !== path || this.app.vault.getAbstractFileByPath(path)) return
 
     const text = handle.text()
@@ -2497,9 +2603,13 @@ export class DocStore {
     const key = pathKey(path)
     const lay = this.state.get(docId)?.path
     this.creating.set(key, path)
+    const unknown = !this.state.get(docId)
     try {
       this.rememberOwnWrite(docId, text)
-      const mtime = this.remoteChangeTime(docId)
+      // What the file is made of, before it is there: ended in between, a start found a file nothing was agreed on for, and
+      // kept both versions of every line anything had changed in it since (1.2.3, `unfinished`).
+      if (unknown) await this.state.setBaseText(docId, text)
+      const mtime = await this.remoteChangeTime(docId)
       this.changedAt.delete(docId)
       const times = mtime === null ? undefined : { mtime }
       const file = await this.app.vault.create(path, text, times).catch(async (error: unknown) => {
@@ -2516,6 +2626,9 @@ export class DocStore {
       })
       await this.recordAgreement(docId, file, text)
       log.info(`${file.path}: created from the server, ${text.length} chars`)
+    } catch (error) {
+      if (unknown && !this.state.get(docId)) await this.state.dropBaseText(docId)
+      throw error
     } finally {
       this.creating.delete(key)
       if (lay !== undefined) this.creating.delete(pathKey(lay))

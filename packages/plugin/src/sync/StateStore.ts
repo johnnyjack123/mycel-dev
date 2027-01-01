@@ -121,7 +121,7 @@ export class StateStore {
   private unsentUnknown = false
   /** By vault id. */
   private readonly joins = new Map<string, JoinRecord>()
-  /** When this device first saw each deleted note or file (`seenDeleted`). */
+  /** When this device first saw each deleted note or file (`seenDeleted`) - or a note another device made apart, where another lies. */
   private readonly tombstones = new Map<string, number>()
   /** Where each shared folder last lay on this device, by its id (`Folders.placeHere`). */
   private readonly folders = new Map<string, string>()
@@ -562,5 +562,10 @@ export class StateStore {
     await this.ensureDir(this.root)
     await this.ensureDir(this.path(BASE_DIR))
     await this.adapter.write(this.path(BASE_DIR, `${docId}.md`), text)
+  }
+
+  async dropBaseText(docId: string): Promise<void> {
+    const file = this.path(BASE_DIR, `${docId}.md`)
+    if (await this.adapter.exists(file)) await this.adapter.remove(file)
   }
 }

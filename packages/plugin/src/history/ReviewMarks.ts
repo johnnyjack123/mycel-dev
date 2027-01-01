@@ -13,6 +13,9 @@ import { RuleSheet } from '../ruleSheet.js'
 const ICON =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='18' cy='18' r='3'/%3E%3Ccircle cx='6' cy='6' r='3'/%3E%3Cpath d='M13 6h3a2 2 0 0 1 2 2v7'/%3E%3Cpath d='M11 18H8a2 2 0 0 1-2-2V9'/%3E%3C/svg%3E\")"
 
+/** Marked folders and notes named in the log, at most. */
+const DESCRIBED_MAX = 3
+
 function quoted(path: string): string {
   return `"${path.replace(/["\\]/g, '\\$&')}"`
 }
@@ -40,6 +43,30 @@ export class ReviewMarks {
     if (css === this.last) return
     this.last = css
     this.sheet.set(css)
+  }
+
+  /**
+   * What became of the marks in the explorer as it is drawn now, for the log copied: on a phone there were none, with
+   * nothing in the log that said why (1.2.3). Never throws.
+   */
+  describe(doc: Document = window.document): string {
+    if (this.last === '') return 'no note to compare is marked in the file explorer'
+    const rules = this.sheet.adopted
+    const shown: string[] = []
+    try {
+      for (const el of Array.from(doc.querySelectorAll<HTMLElement>('.nav-folder-title, .nav-file-title'))) {
+        const path = el.getAttribute('data-path')
+        if (path === null || !this.last.includes(`[data-path=${quoted(path)}]`)) continue
+        const folder = el.classList.contains('nav-folder-title')
+        const title = el.querySelector(folder ? '.nav-folder-title-content' : '.nav-file-title-content')
+        const style = title ? doc.defaultView?.getComputedStyle(title, folder ? '::before' : '::after') : undefined
+        shown.push(`${path}: ${style ? `content ${style.content}, ${style.display}, ${style.width} x ${style.height}, ${style.backgroundColor}` : 'no title'}`)
+        if (shown.length === DESCRIBED_MAX) break
+      }
+    } catch (error) {
+      shown.push(`not readable: ${String(error)}`)
+    }
+    return `marks in the file explorer: ${rules === null ? 'not in the document' : `${rules} rules in the document`}; ${shown.length > 0 ? shown.join('; ') : 'none of what they mark is drawn now'}`
   }
 
   destroy(): void {

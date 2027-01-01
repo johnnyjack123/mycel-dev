@@ -71,6 +71,8 @@ someone's notes. Treat them as rules, not preferences.
    against an unknown state duplicates notes or deletes the other side's work.
    `DocHandle.whenRemoteReady()` returning `false` means *unknown*, not *empty*.
    Nor is unknown the end of it: a note answered for later than waited is looked at again by itself (`DocStore.answeredInTime`, 1.1.20).
+   And half of a note is unknown too, not only none of it: ask `DocStore.holdsWhole`. A phone opening hundreds at once had part of some
+   when the wait ended, and a whole file merged into a half said everything twice on every device (1.2.3).
 2. **Never delete text without a backup first.** Every branch in
    `DocStore.applyOutcome` that can remove content writes to `BackupStore` first.
    And a note emptied elsewhere keeps a copy on every device it reaches, by the
@@ -90,7 +92,11 @@ someone's notes. Treat them as rules, not preferences.
    belongs to an earlier note: Obsidian creates every note as "Untitled" and it
    is renamed afterwards, and deleted notes leave tombstones. `ensure` takes the
    first generation the index does not know; taking the known one handed a new
-   note the other note's text.
+   note the other note's text. Nor does a device that does not know what the others made - not connected, the index not
+   caught up - take an id by the path alone (1.2.3): a private note made offline had the id of one another device had made there
+   and shared meanwhile, and its text went to those people. It takes one of the device's own (`apartId`, `IndexEntry.madeApart`),
+   which sorts after every other, so that of two notes at one path every version keeps the other; only the device that made it
+   folds it in (`mergeDuplicates`), and only once the whole index is known.
 6. **Never dispatch a CodeMirror transaction from a ViewPlugin constructor.**
    CodeMirror catches the exception and silently deactivates the plugin forever,
    so the editor reports success and then ignores every keystroke. Defer with
