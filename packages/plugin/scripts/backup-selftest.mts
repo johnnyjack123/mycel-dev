@@ -1624,10 +1624,13 @@ try {
     const kept = (): Promise<Kept> => (A4.backups as unknown as { session(routeId: string): Promise<Kept> }).session(route)
     const silent = await kept()
     silent.socket.send = () => undefined
+    // The settings, open meanwhile, wait for an answer on it.
+    const waiting = A4.backups.ask(route)
     const from = Date.now()
     const anew = await A4.backups.checkReach(route)
+    await waiting
     const seen = A4.backups.view(route)
-    check(anew.ok && Date.now() - from < 10_000 && seen?.error === null && seen.status !== null, 'with the connection kept gone silent, it answers at once all the same, and nothing says otherwise', [anew, seen?.error])
+    check(anew.ok && Date.now() - from < 10_000 && seen?.error === null && seen.status !== null, 'with the connection kept gone silent, it answers soon all the same, and nothing says otherwise', [anew, seen?.error])
     check((await kept()) !== silent, 'and the connection that answered is the one kept')
     // Somebody waiting for an answer on the connection kept: a check that fails takes nothing from them.
     const live = await kept()

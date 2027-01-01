@@ -82,6 +82,8 @@ const HOUR_MS = 60 * 60 * 1000
 export const NO_LONGER_HAS_VAULT = /no longer has this vault/
 /** How long checking the way to the backup server waits for an answer, once connected. */
 const REACH_TIMEOUT_MS = 15_000
+/** How long the connection kept open has to answer once another one did. */
+const KEPT_ANSWERS_MS = 5_000
 
 export class Backups {
   private readonly sessions = new Map<string, Promise<BackupSession>>()
@@ -198,8 +200,8 @@ export class Backups {
   /**
    * *Check reachability*: the whole way tried anew, on a connection of its own. The one kept open may have gone without
    * a word, and what it answered a while ago says nothing about now. The view then shows what the backup server said on
-   * this one, which is kept from then on - unless someone waits for an answer on the other. Asked on that one, which was
-   * gone, a check that had its answer at once went on for a minute, and then said both (1.2.2).
+   * this one, which is kept from then on - unless someone waits for an answer on the other, and it does answer. Asked on
+   * that one, which was gone, a check that had its answer at once went on for a minute, and then said both (1.2.2).
    */
   async checkReach(routeId: string): Promise<BackupReach> {
     const setting = this.server(routeId)
@@ -208,12 +210,10 @@ export class Backups {
     let reach: BackupReach
     let session: BackupSession | null = null
     try {
-      const opened = await openPairingSession(this.deps.serverUrl(), this.token, setting.pairing)
-      session = opened
-      const info = await opened.call<BackupServerInfo>('info', {}, REACH_TIMEOUT_MS)
+      session = await openPairingSession(this.deps.serverUrl(), this.token, setting.pairing)
+      const info = await session.call<BackupServerInfo>('info', {}, REACH_TIMEOUT_MS)
       reach = { at: Date.now(), ok: true, ms: Date.now() - from }
       this.remember(routeId, { info })
-      await this.askOn(routeId, () => Promise.resolve(opened), REACH_TIMEOUT_MS)
     } catch (error) {
       session?.close()
       session = null
@@ -222,6 +222,8 @@ export class Backups {
       this.remember(routeId, { status: null, error: reach.error })
     }
     await this.keepInstead(routeId, session)
+    // After that: whoever waited on a connection let go of says by now that it was closed, and this has the last word.
+    if (reach.ok) await this.askOn(routeId, () => this.session(routeId), REACH_TIMEOUT_MS)
     this.reached.set(routeId, reach)
     log.info(`checked the way to ${setting.label}: ${reach.ok ? `reachable, ${reach.ms} ms` : `not reachable (${reach.upTo ?? 'unknown'}): ${reach.error}`}`)
     this.changed()
@@ -643,14 +645,22 @@ export class Backups {
 
   /**
    * `session` in place of the one kept open, or none: the next question opens one. Not while someone waits for an answer on
-   * the one kept - a backup under way was told as failed though it went on (1.2.2).
+   * the one kept - a backup under way was told as failed though it went on (1.2.2) -, unless the way stands and that one
+   * does not answer: then nobody gets theirs.
    */
   private async keepInstead(routeId: string, session: BackupSession | null): Promise<void> {
     const kept = this.sessions.get(routeId)
     // Somebody is to ask something on one still being opened.
     const opening = new Promise<'opening'>((resolve) => window.setTimeout(() => resolve('opening'), 0))
     const known = kept ? await Promise.race([kept.catch(() => null), opening]) : null
-    const busy = known === 'opening' || (known !== null && known.open && !known.idle)
+    const answers = async (asked: BackupSession): Promise<boolean> => {
+      if (!session) return true
+      return asked.call('info', {}, KEPT_ANSWERS_MS).then(
+        () => true,
+        () => false
+      )
+    }
+    const busy = known === 'opening' || (known !== null && known.open && !known.idle && (await answers(known)))
     if (busy || !this.server(routeId) || this.sessions.get(routeId) !== kept) {
       session?.close()
       return
