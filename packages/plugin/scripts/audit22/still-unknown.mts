@@ -4,8 +4,8 @@
 // at - deleted or renamed then, the other device's note went or became this one. Found by the agent that read 1.2.3, most of
 // it as old as the plugin.
 //
-// Run: tsx --tsconfig scripts/tsconfig.json scripts/audit22/still-unknown.mts [1-10]
-import { check, delay, type Device, duo, end, eventually, files, goneQuiet, holds, move, offline, round, says, trash } from './scene.js'
+// Run: tsx --tsconfig scripts/tsconfig.json scripts/audit22/still-unknown.mts [1-15]
+import { check, delay, Device, duo, end, eventually, files, goneQuiet, holds, move, offline, round, says, trash } from './scene.js'
 
 const PRIVATE = 'nobody is to read this\n'
 const TEMPLATE = '# 2027-01-01\n\n## Today\n\n'
@@ -191,6 +191,80 @@ await duo('Obsidian opened without a network, a new note named there and another
   await eventually(right, 20_000)
   await delay(1_500)
   check(right(), "EXPECTED: the Mac's two notes as they were, and the one made here beside them", [holds(mac), holds(windows)])
+})
+
+for (const what of ['deleted', 'renamed'] as const) {
+  await duo(`${what} before a start got to it, made while Obsidian was closed, with another device's note of that name there`, { 'Old.md': 'old\n' }, async ({ mac, windows }) => {
+    await windows.shutdown()
+    for (let n = 0; n < 100; n += 1) await windows.vault.userCreate(`m${n}.md`, `m${n}\n`)
+    await windows.vault.userCreate('Untitled.md', 'milk and bread\n')
+    await mac.vault.userCreate('Untitled.md', 'call the office\n')
+    await delay(1_500)
+    slowFiles(windows, 15)
+    const starting = windows.boot()
+    await eventually(() => windows.store?.ready === true, 15_000)
+    await delay(50)
+    if (what === 'deleted') await trash(windows, 'Untitled.md')
+    else await move(windows, 'Untitled.md', 'Shopping.md')
+    await starting
+    const right = (): boolean =>
+      [mac, windows].every((device) => device.vault.text('Untitled.md') === 'call the office\n' && device.vault.text('Shopping.md') === (what === 'renamed' ? 'milk and bread\n' : undefined))
+    await eventually(right, 12_000)
+    await delay(1_000)
+    check(right(), `EXPECTED: the Mac's note is as it was${what === 'renamed' ? ', and the other under its own name' : ''}`, [mac, windows].map((device) => [device.vault.text('Untitled.md'), device.vault.text('Shopping.md')]))
+  })
+}
+
+// What was taken in is the note, and no file of its own any more: a delete or a rename of it is the note's.
+for (const what of ['deleted', 'renamed'] as const) {
+  await duo(`written without a network and left open, ${what} once the other device's was taken in under it`, { 'Old.md': 'old\n' }, async ({ mac, windows }) => {
+    const back = offline(windows)
+    await windows.vault.userCreate('day.md', `${TEMPLATE}on Windows\n`)
+    windows.open('day.md', 2_000)
+    await mac.vault.userCreate('day.md', TEMPLATE)
+    await delay(1_500)
+    back()
+    check(await eventually(() => holds(mac) === holds(windows) && (mac.vault.text('day.md') ?? '').includes('on Windows'), 15_000), 'one note on both', [holds(mac), holds(windows)])
+    await delay(3_000)
+    check(windows.store!.noteState(windows.vault.file('day.md') as never) === 'synced', 'EXPECTED: and said to be synced', windows.store!.noteState(windows.vault.file('day.md') as never))
+    check((await windows.sync!.notYetSent(200)) === null, 'EXPECTED: with nothing left to send', await windows.sync!.notYetSent(200))
+    if (what === 'deleted') await trash(windows, 'day.md')
+    else await move(windows, 'day.md', 'Journal.md')
+    const wanted = what === 'deleted' ? 'Old.md' : 'Journal.md,Old.md'
+    await eventually(() => [mac, windows].every((device) => files(device).join() === wanted), 8_000)
+    await delay(2_000)
+    check([mac, windows].every((device) => files(device).join() === wanted), `EXPECTED: ${what} on both`, [holds(mac), holds(windows)])
+  })
+}
+
+const MANY = Object.fromEntries(Array.from({ length: 100 }, (_, n) => [`n${n}.md`, `n${n}\n`]))
+await duo('a device joining a vault it has too loses its connection half way; one file deleted meanwhile, one renamed, one written in', MANY, async ({ mac }) => {
+  const phone = new Device(mac.username, false, MANY)
+  phone.vault.androidFaults(null)
+  slowFiles(phone, 40)
+  try {
+    const starting = phone.boot()
+    await eventually(() => phone.store?.ready === true, 15_000)
+    const state = (): { docAt(path: string): string | undefined } => (phone.store as unknown as { state: { docAt(path: string): string | undefined } }).state
+    const left = (): string[] => Object.keys(MANY).filter((path) => state().docAt(path) === undefined)
+    await eventually(() => left().length <= 80, 15_000)
+    const back = offline(phone)
+    await delay(3_000)
+    check(left().length > 10, 'it has met only some of them', left().length)
+    const [gone, named, written] = left().slice(-3)
+    await trash(phone, gone)
+    await move(phone, named, 'Renamed.md')
+    await phone.vault.userWrite(written, 'rewritten\n')
+    await delay(500)
+    back()
+    await starting
+    const right = (): boolean => [mac, phone].every((device) => files(device).length === 99 && !files(device).includes(gone) && !files(device).includes(named) && (device.vault.text(written) ?? '').includes('rewritten\n'))
+    await eventually(right, 15_000)
+    await delay(1_500)
+    check(right(), 'EXPECTED: the one deleted is gone, the one renamed is one note, and what was written is there, on both', [mac, phone].map((device) => [files(device).length, device.vault.text(gone), device.vault.text(named), device.vault.text('Renamed.md'), device.vault.text(written)]))
+  } finally {
+    await phone.shutdown().catch(() => undefined)
+  }
 })
 
 await end()

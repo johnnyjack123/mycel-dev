@@ -598,8 +598,12 @@ export class DocStore {
     if (!(await this.openIndex())) return false
     log.info(`vault index arrived: ${this.index.live().length} notes, ${this.index.deleted().length} deleted`)
     this.indexReady = true
-    // Made before the state was read: a file of a note this device knows waits for nothing.
-    for (const [key, { path }] of this.waiting) if (this.state.docAt(path) !== undefined) this.waiting.delete(key)
+    // Made while Obsidian was closed, or before the state was read: known before the scan gets to it, since renamed or
+    // deleted until then it took another device's note of its name along.
+    this.waiting.clear()
+    for (const { path } of this.app.vault.getMarkdownFiles()) {
+      if (this.neverMet(path) && !this.isExcluded(path)) this.waiting.set(pathKey(path), { path, found: true })
+    }
     for (const replay of this.early.splice(0)) await replay()
     this.forgetArchived()
     for (const listener of this.readyListeners) listener()
@@ -668,6 +672,20 @@ export class DocStore {
   private readonly waiting = new Map<string, { path: string; found: boolean }>()
   /** Notes this device registered since it started: their entries are its own, and go with their files. */
   private readonly registered = new Set<string>()
+  /**
+   * Places where vault and server had a note each as this device joined: compared, and what becomes of them chosen by the
+   * person - the same note, if not agreed on yet. Without it, a device that lost its connection while it joined took a
+   * delete or a rename made meanwhile for one of a file nobody knew, and it was undone.
+   */
+  private readonly met = new Set<string>()
+
+  metAtJoining(paths: string[]): void {
+    for (const path of paths) this.met.add(path)
+  }
+
+  private neverMet(path: string): boolean {
+    return this.state.docAt(path) === undefined && !this.met.has(path)
+  }
 
   /** Whether a note made here waits to be taken in: it is in its file alone so far, and in no outbox. */
   get waitingFiles(): boolean {
@@ -1409,6 +1427,7 @@ export class DocStore {
     this.state.set(docId, { path: file.path, mtime: file.stat.mtime, size: file.stat.size, ...this.checkpoint(docId) })
     this.agreed.add(docId)
     this.waiting.delete(pathKey(file.path))
+    this.met.delete(file.path)
   }
 
   /**
@@ -1495,11 +1514,11 @@ export class DocStore {
     // back online the two were one: a private one went to everyone the other was shared with by then (1.2.3). Nor is the
     // note there its own before: half an index names a note and does not say yet who else has it. In a shared folder, made
     // here, it is the folder's people's either way, and theirs made at its place the same note.
-    if (!known || !this.state.get(known)) {
+    if (!known || !(this.state.get(known) || this.agreed.has(known))) {
       found ||= this.waiting.get(pathKey(path))?.found === true
       if (known || found || !(await this.index.isFolders(path))) {
         // Before the server is asked: renamed or deleted while it answers, the note it named by then was.
-        if (!known || !this.registered.has(known)) this.waiting.set(pathKey(path), { path, found })
+        if (!known || !(this.registered.has(known) || this.met.has(path))) this.waiting.set(pathKey(path), { path, found })
         if (!(await this.indexProven(known !== undefined || found))) {
           this.whenIndexCurrent()
           return
@@ -1723,7 +1742,12 @@ export class DocStore {
     // without a base, the file's text went into their document - a private note of the person's, made on a
     // device that was offline while another of theirs accepted the share at that path (audit 2, H3).
     // A note never written yet is this device's own new one in their folder - a writer's: it seeds as ever.
-    if (base === null && this.isForeign(docId, file.path, handle, wasEmpty)) {
+    if (base === null && !this.agreed.has(docId) && this.isForeign(docId, file.path, handle, wasEmpty)) {
+      // Read as empty it may hold something after all (invariant 37): moved as it is, never written over.
+      if (local.length === 0) {
+        if (await this.giveWay(file, docId)) await this.pull(docId)
+        return
+      }
       await this.setAsideFor(docId, file, local, remote, this.index.entry(docId)?.folder ?? null)
       return
     }
@@ -1834,10 +1858,11 @@ export class DocStore {
       if (local.length > 0) log.warn(`server unreachable, leaving ${file.path} untouched`)
       return
     }
-    // Written no further than its beginning, it is merged without a base: the rest of the note was never deleted in it.
-    if (local !== handle.text() && (await this.unfinished(docId, local)) === 'torn') await this.state.dropBaseText(docId)
+    // Written no further than its beginning, that is what file and note agree on: the rest was never deleted in it, and
+    // merged without a base the line it ends in stood there twice, half of it and whole.
+    if (local !== handle.text() && (await this.unfinished(docId, local)) === 'torn') await this.state.setBaseText(docId, local)
     // An empty one too: what was typed since is in the editor alone until Obsidian saves it, and went to them by the binding.
-    if (local !== handle.text() && this.isForeign(docId, file.path, handle, this.wasEmpty.has(docId)) && (await this.baseFor(docId)) === null) {
+    if (!this.agreed.has(docId) && local !== handle.text() && this.isForeign(docId, file.path, handle, this.wasEmpty.has(docId)) && (await this.baseFor(docId)) === null) {
       if (await this.giveWay(file, docId)) await this.pull(docId)
       return
     }
@@ -1850,8 +1875,10 @@ export class DocStore {
       // editor - still showing the emptiness it read, a buffer `resolveEditorEdits` does not take for an edit.
       if (this.wasEmpty.has(docId) && local.length > 0) await this.keepBeside(docId, file, handle, local)
       // Not an agreement of file and document - the base stays where they last
-      // agreed, which is what the binding merges against - but the note may be bound.
+      // agreed, which is what the binding merges against - but the note may be bound. And it is the note from here on: an
+      // editor that has all of it already saves nothing, and deleted then, the note came back on every device.
       this.agreed.add(docId)
+      this.waiting.delete(pathKey(file.path))
     }
   }
 
@@ -2102,7 +2129,7 @@ export class DocStore {
     if (this.waiting.delete(pathKey(oldPath))) {
       // No note yet, so none was renamed: the one the index has at its old place by now is another device's.
       if (file.extension === 'md') {
-        this.waiting.set(pathKey(file.path), { path: file.path, found: true })
+        if (this.neverMet(file.path)) this.waiting.set(pathKey(file.path), { path: file.path, found: true })
         await this.syncFile(file, true)
       }
       if (this.ready) await this.applyRemoteIndexChanges()
@@ -2118,7 +2145,10 @@ export class DocStore {
     if (!this.ready) {
       // Lost, the index would keep the old path and the old note would be
       // pulled back in next to the renamed one.
-      this.early.push(() => this.onRename(file, oldPath, lay, unseen))
+      this.early.push(() => {
+        this.unmetAt(oldPath)
+        return this.onRename(file, oldPath, lay, unseen)
+      })
       return
     }
     // Deleted a moment ago, the note that lay there is not the one moved there now.
@@ -2168,12 +2198,22 @@ export class DocStore {
     }
   }
 
+  /** What lay at a place renamed or deleted before the store was ready, by what is known now that it is. */
+  private unmetAt(path: string): void {
+    if (this.neverMet(path)) this.waiting.set(pathKey(path), { path, found: true })
+  }
+
   async onDelete(path: string): Promise<void> {
     if (this.stopped) return
     const waited = this.waiting.delete(pathKey(path))
     if (!this.ready) {
       // Lost, the note would be pulled back in from the index.
-      if (!waited) this.early.push(() => this.onDelete(path))
+      if (!waited) {
+        this.early.push(() => {
+          this.unmetAt(path)
+          return this.onDelete(path)
+        })
+      }
       return
     }
     // This device carrying out a delete made elsewhere. Brought back on another

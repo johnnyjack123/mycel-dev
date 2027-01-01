@@ -140,6 +140,11 @@ the user runs the new setup and reports back. Each finding or wish was a version
    - a picture or other file made without a network and deleted or renamed in the second it returns, as another device's of that
      name is in the index by then, may take that one along, as a note did until 1.2.3 (`DocStore.waiting`): `AttachmentStore` has
      no such list. Not tried; its content stays restorable from the trash.
+   - Android: a file written once without a network - by another app or a plugin; what is typed in Obsidian is written again and again
+     - that reads as empty (invariant 37) just when it is taken in, with another device's note of its name there: that one's text is
+     written over it, with no copy of what it held. In every version, seen while 1.2.3 was read; where the other note is a shared
+     one, the file is moved beside it as it is since 1.2.3. Holding it as `EmptyReads` does would also hold every daily note made
+     empty while another device had written today's, so it needs a thought of its own.
 3. The phone with the user's large vault, and what "Still to try on devices" names.
 4. What the user finds is fixed as patches.
 

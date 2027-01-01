@@ -3,8 +3,8 @@
 // there with nothing agreed on yet - Obsidian ended while the notes were written -, the whole text was merged into the half,
 // and once the rest arrived the note said everything twice, on every device. Found in the log of a phone, 1.2.0.
 //
-// Run: tsx --tsconfig scripts/tsconfig.json scripts/audit22/half-loaded.mts [1-7]
-import { check, delay, type Device, end, eventually, round } from './scene.js'
+// Run: tsx --tsconfig scripts/tsconfig.json scripts/audit22/half-loaded.mts [1-8]
+import { check, delay, type Device, end, eventually, files, holds, round } from './scene.js'
 
 const { VaultSocket } = await import('../../src/sync/VaultSocket.js')
 
@@ -156,5 +156,21 @@ async function forgetAgreed(device: Device, docId: string): Promise<void> {
   delete entries[docId]
   await adapter.write(state, JSON.stringify(entries))
 }
+
+await round('ended in the middle of writing the file of a shared note, which an editor shows at the next start', { 'b.md': 'b\n' }, async ({ mac, windows, pia }) => {
+  await writeInSteps(mac, 'Torn.md')
+  check(await eventually(() => windows.vault.text('Torn.md') === whole('Torn.md'), 10_000), 'the note is on Windows', windows.vault.text('Torn.md'))
+  const docId = mac.index!.docIdForPath('Torn.md') as string
+  await mac.sharing!.share(docId, pia.accountId, 'write', false)
+  check(await eventually(() => windows.index!.isShared(docId), 10_000), 'and known there as shared')
+  await windows.shutdown()
+  await forgetAgreed(windows, docId)
+  windows.vault.offlineWrite('Torn.md', whole('Torn.md').slice(0, 25))
+  windows.open('Torn.md')
+  check(await windows.boot(), 'Windows starts')
+  await eventually(() => windows.vault.text('Torn.md') === whole('Torn.md'), 10_000)
+  await delay(2_000)
+  check([mac, windows].every((device) => files(device).join() === 'Torn.md,b.md' && device.vault.text('Torn.md') === whole('Torn.md')), 'EXPECTED: one whole note on both, and no copy of its beginning', [mac, windows].map(holds))
+})
 
 await end()

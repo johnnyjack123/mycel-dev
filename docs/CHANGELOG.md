@@ -31,7 +31,7 @@ the suite run, the new checks seen failing (and nothing else), the fix restored.
     at in Obsidian 1.16.2's phone layout, with the default theme and with *Minimal*.
   - *Copy the log* says what the file explorer shows of these marks: whether a phone shows the folders' too is still to be seen
     (`ReviewMarks.describe`).
-  - `audit22/half-loaded.mts`: a frame that takes longer to get through than a device waits, and what ends in the middle of a file; seven rounds.
+  - `audit22/half-loaded.mts`: a frame that takes longer to get through than a device waits, and what ends in the middle of a file; eight rounds.
   - **A private note made without a network went to the people another was shared with.** In every version: a device offline makes
     `Plan.md`, another device of the account makes its own `Plan.md` and shares it. Both took the same id from the path (invariant 5),
     so the first one's text went into the shared note once it was back online. Found by the agent that read 1.2.1. For the same
@@ -63,7 +63,13 @@ the suite run, the new checks seen failing (and nothing else), the fix restored.
       this device never agreed on is unknown now whatever the index names there, and an empty one gives way as well.
     - In 1.2.2 too: a note made offline - or while Obsidian was starting without a network -, deleted or renamed as another
       device's note of that name was in the index by then, deleted or renamed that one, everywhere (`DocStore.waiting`).
-    `audit22/still-unknown.mts`, ten rounds; six fail on 1.2.2.
+  - **And a third time,** the fixes alone. Two faults had come with them: a note written offline and left open counted as waiting after
+    it had synced, so a delete or a rename of it was undone - what an editor is bound to is the note now, its file saved or not; and
+    so it was for what a device joining a vault had not met yet when its connection ended (`DocStore.metAtJoining`). And two were
+    older: a file made while Obsidian was closed, deleted or renamed before the start got to it, took another device's note of its name
+    along - every file nothing was agreed on for waits from the start's beginning now -, and a note whose file was cut off as Obsidian
+    ended kept half a line beside the whole one when an editor showed it at the next start.
+    `audit22/still-unknown.mts`, fifteen rounds; eight fail on 1.2.2.
   - A release is made from a patch too when it matters (the user): `build.yml` takes every version's tag.
   - Known and left: a connection that ends within the moment - under a tenth of a second and the way to the server - between a note
     being registered and the server having the index that names it. A note of that name made and shared on another device before
