@@ -647,6 +647,11 @@ export class DocStore {
     return this.socket.connected && this.socket.isSynced(indexRoom(this.options.vaultId))
   }
 
+  /** Whether a note made here waits for the index: it is in its file alone so far, and in no outbox. */
+  get waitingFiles(): boolean {
+    return this.ready && !this.indexCurrent && this.app.vault.getMarkdownFiles().some((file) => this.tracks(file) && !this.idAt(file.path))
+  }
+
   private awaitingIndex = false
 
   /** What waits for the index to be current is looked at again then. Without a connection, the next one does it (`resume`). */

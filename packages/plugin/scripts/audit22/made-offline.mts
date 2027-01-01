@@ -223,6 +223,7 @@ await round('made, renamed and written in without a network, another one deleted
   await windows.vault.delete(windows.vault.file('Passing.md'))
   await delay(1_500)
   check(files(mac).length === 1 && windows.store!.noteState(windows.vault.file('Kept.md') as never) === 'unsent', 'it is a file, and said not to be sent', [files(mac), windows.store!.noteState(windows.vault.file('Kept.md') as never)])
+  check((await windows.sync!.notYetSent(100)) !== null, 'disconnected now, it would say so')
   back()
   check(await eventually(() => mac.vault.text('Kept.md') === 'kept\n', 10_000), 'EXPECTED: it is on the Mac once the network is back', holds(mac))
   await delay(1_500)
