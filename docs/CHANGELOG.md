@@ -8,6 +8,22 @@ the suite run, the new checks seen failing (and nothing else), the fix restored.
 
 ## 1.3 - patches after 1.2.0
 
+- **1.2.2** (2027-01-01, branch `release/1.2.2`; **released**, the user's exception to releases from minor versions alone) - what a fresh
+  agent found reading 1.2.1's changes once before the release. `audit22/told-before-given.mts` has the first five, each failing before:
+  - **A folder's note lost its mark as shared** when giving it to one more person failed - trying it without a network was enough - and
+    when that person was taken out again: the server names who was given the note itself, not who has it by its folder. The mark is what
+    keeps a private note of that name on another device out of it (`Sharing.refreshShared`, `revoke`). New with 1.2.1, but for the second.
+  - **The sync stopped while giving a note waits** for the other devices counted as their having heard, as the index was let go of: the
+    note was given away, the person's role recorded nowhere (`DocStore.whenSettled`).
+  - **A note moved into a folder that is shared already** was given away first and marked afterwards, the case 1.2.1 had closed for
+    notes, links and folders being shared. The mark goes first here too (`Folders.join`), and a device's own note found there is kept
+    outside the folder (`asidePath`). Without an answer from the server the mark goes again, unless the server has the note in it.
+  - **Nothing could be shared while many files went up:** the wait wanted the whole vault index sent, which had something new all the
+    time. What is in it when the wait begins is enough (`VaultSocket.sentByNow`).
+  - *Check reachability* asks everything on its own connection and keeps that one: asked on the one kept open, which had gone silent,
+    it went on for a minute and then said both. A check that fails no longer closes the kept one under somebody waiting for an answer.
+    And where the sync server is not reached at `/relay` alone, the row says what may be in the way. `test:backup`, `test:sync`.
+  - Known and accepted: a device that took the two notes for one before it heard of the share has them as one - unshared, they were.
 - **1.2.1** (2027-01-01, branch `feat/backup-reachability`) - **Whether the backup server can be reached**, asked for by the user:
   - *Backups* has a row *Connection* with *Check reachability*. It tries the whole way on a connection of its own, never the one
     kept open, which may have gone without a word: this device, the sync server, the backup server. Reachable, it says when and

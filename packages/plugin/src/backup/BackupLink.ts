@@ -84,6 +84,11 @@ export class BackupSession {
     return this.closed === null
   }
 
+  /** Nobody waits for an answer on it. */
+  get idle(): boolean {
+    return this.pending.size === 0
+  }
+
   onEvent(listener: (event: BackupEvent) => void): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
