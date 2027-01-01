@@ -1,7 +1,7 @@
 # Progress
 
-_Last updated: 2027-01-01 · **1.2.0 is released** (tagged `1.2.0`, in Obsidian's directory since 2027-01-01): the operator's backup of the whole sync server, merging a
-canvas, and every patch since 1.1.1. 1.0.0 was released on 2026-12-05, 1.1.0 - sharing through a link - on 2026-12-15, 1.1.1 the
+_Last updated: 2027-01-01 · **1.2.2 is released** (tagged `1.2.2`, 2027-01-01): a private note kept out of a shared one of its name, and whether
+the backup server can be reached. 1.2.0, the same day: the operator's backup of the whole sync server, merging a canvas, and every patch since 1.1.1. 1.0.0 was released on 2026-12-05, 1.1.0 - sharing through a link - on 2026-12-15, 1.1.1 the
 same day, as 1.1.0's two errors in the directory's review had taken the plugin out of it. Bugs found from now on are fixed as they
 come (the user). A release is made from a minor version alone (the user, 2026-12-06; 1.1.1 and 1.2.2 their exceptions): the next is 1.3.0,
 after its audit (`audit-22..HEAD`). The audits before 1.2.0 were the twelfth to the twenty-second (`docs/AUDIT12.md` to
