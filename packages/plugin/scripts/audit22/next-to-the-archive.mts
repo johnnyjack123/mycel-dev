@@ -2,8 +2,8 @@
 // goes out once the note leaves it, and once only; that a copy nobody wrote in goes on following the note; and that a file nobody knew
 // never becomes the note that is to lie at its place - open in an editor, a picture, or made while Obsidian was closed.
 //
-// Run: tsx --tsconfig scripts/tsconfig.json scripts/audit22/next-to-the-archive.mts [1-9]
-import { check, delay, type Device, duo, end, eventually, exclude, files, holds, move, picture, places, round, says, starts, trash, type Scene } from './scene.js'
+// Run: tsx --tsconfig scripts/tsconfig.json scripts/audit22/next-to-the-archive.mts [1-11]
+import { check, delay, type Device, duo, end, eventually, exclude, files, holds, move, picture, places, round, says, slowed, starts, trash, type Scene } from './scene.js'
 
 const NOTES = { 'Plan.md': 'line one\n\nline two\n\nline three\n', 'Archive/x.md': 'x\n' }
 const PRIVATE = 'nobody is to read this\n'
@@ -168,6 +168,40 @@ await duo('moved on the Mac to where Windows has a file that says the same, made
   }
   await mac.vault.userWrite('Sub/Plan.md', 'the plan\n\nmore\n')
   check(await eventually(() => says(windows, 'more'), 5_000), 'and they are the same note', holds(windows))
+})
+
+// The other devices learn from the vault index that a note is shared. Said after the server gave it away, a device starting in between
+// - a moment on a slow run, for as long as the Mac is off once it lost its network there - took its own note of that name for the
+// unshared one and folded it into what others read (CI, 2027-01-01).
+await round('the same, the word that the note is shared slow to get out', { 'Old.md': 'old\n' }, async ({ mac, windows, pia }) => {
+  await windows.shutdown()
+  windows.vault.offlineWrite('Plan.md', PRIVATE)
+  await mac.vault.userCreate('Plan.md', 'the plan\n')
+  await delay(1_500)
+  const quick = slowed(mac.socket, 'preparePush', 3_000, ({ room }: { room: string }) => room.startsWith('idx:'))
+  await mac.sharing!.share(mac.index!.docIdForPath('Plan.md')!, pia.accountId, 'write', false)
+  check(await windows.boot(), 'Windows starts again')
+  await delay(6_000)
+  quick()
+  check(await eventually(() => says(pia, 'the plan'), 15_000), 'Pia has the note', files(pia))
+  check(!says(pia, 'nobody is to read'), 'EXPECTED: the note Windows made is not with Pia', holds(pia))
+  check(says(windows, 'nobody is to read') && says(windows, 'the plan') && (await eventually(() => says(mac, 'nobody is to read'), 5_000)), 'both are on both devices of the owner', [holds(windows), holds(mac)])
+})
+
+await round('a note given while the other devices cannot be told', { 'Plan.md': 'the plan\n' }, async ({ mac, pia }) => {
+  const docId = mac.index!.docIdForPath('Plan.md') as string
+  const quick = slowed(mac.socket, 'preparePush', 7_000, ({ room }: { room: string }) => room.startsWith('idx:'))
+  const refused = await mac.sharing!.share(docId, pia.accountId, 'write', false).then(
+    () => 'shared',
+    (error: Error) => error.message
+  )
+  check(refused.includes('nothing was shared'), 'EXPECTED: it is not given, and says why', refused)
+  quick()
+  await delay(1_000)
+  check(files(pia).length === 0 && !mac.index!.isShared(docId), 'Pia has nothing, and the note does not count as shared', files(pia))
+  await delay(6_000)
+  await mac.sharing!.share(docId, pia.accountId, 'write', false)
+  check(await eventually(() => says(pia, 'the plan'), 15_000) && mac.index!.isShared(docId), 'given again, Pia has it', files(pia))
 })
 
 await end()

@@ -155,7 +155,8 @@ someone's notes. Treat them as rules, not preferences.
     (`keptApart`, 1.1.24): an archived note still shared sent the private text written in it to its people, an editor left open
     every keystroke. And no file becomes the note that is to lie at its place because the names agree: only this device's state,
     or the person joining, says that it is that note (`isForeign`, `freePlace`, 1.1.24) - a private note was folded into an own
-    shared one. And two names a case apart are one place: renamed so while Mycel was not
+    shared one. So the vault index says that a note is shared, and the server has that, before anyone else is given it
+    (`Sharing.markShared`, 1.2.1): said afterwards, a device starting in between did the same. And two names a case apart are one place: renamed so while Mycel was not
     running, a note is told as renamed, never taken in as a second one (`Moves.followCase`), and a folder renamed so elsewhere is
     renamed as a folder here (`FolderCase`): its files moved one by one, on Windows it keeps its old name (audit 18, M2).
 14. **Nothing readable leaves the device.** Frames, snapshots, presence, titles

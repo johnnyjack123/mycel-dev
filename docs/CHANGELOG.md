@@ -19,6 +19,14 @@ the suite run, the new checks seen failing (and nothing else), the fix restored.
   - **`mycel-backup` without a command prints what there is.** It started a second backup server beside the one running, over the
     same data, and the two took the relay from each other (seen on the test server while looking at the above). `mycel-backup run`
     starts one on purpose; the image's own start is as it was.
+  - **A private note could be folded into a note just shared,** where audit 22's M2 was fixed: a device whose Obsidian was closed
+    while a note was written at a place, and started just as another device of the account shared its own note of that name. The
+    server gave the note away first, and the vault index said that it is shared only afterwards - a moment later, or once the
+    sharing device was back, had it lost its network there. Until then the starting device took the two for one note, and the
+    private text reached whom the other was shared with. Found by a CI run of this version (`audits-c`), not by the change it ran
+    for; 1.2.0 and everything before has it. The mark goes first now and is waited for, for a note, a link and a folder
+    (`Sharing.markShared`, `devicesKnow`); when the other devices cannot be told, nothing is shared, and the window says so.
+    `audit22/next-to-the-archive.mts`, 10 and 11, failing before: the word held back for three seconds did it every time.
 - **Two repositories** (2027-01-01, the user): Mycel is developed in `johnnyjack123/mycel-dev`, which took over the whole history,
   every branch and tag; `johnnyjack123/mycel` is the mirror Obsidian installs the plugin from (`scripts/mirror/`,
   `docs/DEVELOPMENT.md`, "Two repositories"). And every release says what is new in it, in a few lines (`docs/releases/`).
