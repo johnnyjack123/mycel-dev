@@ -85,8 +85,12 @@ node scripts/mirror/mirror.mjs release    # once that run is green: the mirror b
 node scripts/mirror/mirror.mjs main       # once the release is out: Obsidian reads there which version to install
 ```
 
-`mirror.mjs update` brings the mirror up to a commit here between two releases, for a README or an address, and refuses when
-the plugin itself changed. The commands push with the access of whoever runs them; CI holds no key to the mirror.
+A release says what is new in it: `docs/releases/<version>.md`, for whoever installs it - what is new, what is better, what to
+do when updating, since the release before, in some twenty lines. `mirror.mjs` refuses a release without it, and puts it at the
+top of the release's notes, before new server settings and a link to the changelog.
+
+`mirror.mjs update` is for a README or an address between two releases: a commit here as `update/1.2.0` in the mirror, refused
+when the plugin itself changed, which `mirror.mjs main` takes over after the preview scan. The commands push with the access of whoever runs them; CI holds no key to the mirror.
 
 ## Releases and CI
 

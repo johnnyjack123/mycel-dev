@@ -12,8 +12,9 @@
 //                                              green, so the servers' images are out before the plugin.
 //   node scripts/mirror/mirror.mjs main        the mirror's main moves on to it, once the release is out: Obsidian reads
 //                                              there which version to fetch
-//   node scripts/mirror/mirror.mjs update      the mirror's main brought up to this commit between two releases - a README,
-//                                              an address -, refused unless it builds the main.js already released
+//   node scripts/mirror/mirror.mjs update      for a README or an address between two releases: pushed as `update/<version>`,
+//                                              refused unless it builds the main.js already released. `main` then takes it
+//                                              over, once the directory's preview scan of it showed no error
 //
 // The mirror is put together from git's objects alone - no checkout of it is needed, and no file here is touched. It is
 // pushed from a developer's machine, with their own access: no key to the other repository lies in CI.
@@ -138,6 +139,13 @@ function commitOnMain(tree, subject) {
   return git('commit-tree', tree, '-p', git('rev-parse', 'FETCH_HEAD'), '-m', subject, '-m', `Made from ${DEV}/commit/${git('rev-parse', 'HEAD')}`)
 }
 
+/** What a release says of itself: written for whoever installs it, short enough to be read (the user, 2027-01-01). */
+function releaseNotes() {
+  const file = `docs/releases/${version}.md`
+  if (!git('ls-tree', '--name-only', 'HEAD', file)) throw new Error(`${file} is missing: what is new since the release before, in a few lines`)
+  return show(file).replace(/\r\n/g, '\n').trim()
+}
+
 function prepared() {
   if (git('status', '--porcelain') !== '') throw new Error('commit first: the mirror is made from the commit, not from the files')
   const tree = mirrored()
@@ -147,6 +155,7 @@ function prepared() {
 
 const version = JSON.parse(show('packages/plugin/manifest.json')).version
 const branch = `release/${version}`
+const between = `update/${version}`
 const remote = (ref) => git('ls-remote', MIRROR, ref).split('\t')[0]
 
 const commands = {
@@ -155,6 +164,7 @@ const commands = {
   branch() {
     if (JSON.parse(show('manifest.json')).version !== version) throw new Error("the root's manifest.json does not name this version: it is no release")
     if (remote(`refs/tags/${version}`)) throw new Error(`${version} is released already`)
+    releaseNotes()
     const commit = commitOnMain(prepared(), `release: ${version}`)
     run('git', ['push', '--force', MIRROR, `${commit}:refs/heads/${branch}`], { stdio: 'inherit' })
     console.log(`Now the directory's preview scan of ${branch}.`)
@@ -167,7 +177,7 @@ const commands = {
     const from = /\/commit\/([0-9a-f]{40})$/m.exec(git('log', '-1', '--format=%B', commit))?.[1]
     if (!from || from !== git('rev-parse', `${version}^{commit}`)) throw new Error(`${branch} was not made from the commit tagged ${version} here`)
     const settings = run(process.execPath, ['scripts/settings.mjs', 'notes', version], { encoding: 'utf8' }).trim()
-    const notes = [settings, `What changed: [the changelog](${DEV}/blob/${version}/docs/CHANGELOG.md).`].filter(Boolean).join('\n\n')
+    const notes = [releaseNotes(), settings, `[Every change in detail](${DEV}/blob/${version}/docs/CHANGELOG.md)`].filter(Boolean).join('\n\n')
     // The tag carries the release's notes; it lies in the mirror alone, beside the tag of the same name here.
     const tag = run('git', ['mktag'], {
       input: `object ${commit}\ntype commit\ntag ${version}\ntagger ${git('var', 'GIT_COMMITTER_IDENT')}\n\n${notes}\n`,
@@ -177,9 +187,9 @@ const commands = {
   },
 
   main() {
-    const commit = remote(`refs/tags/${version}^{}`)
-    if (!commit) throw new Error(`${version} is not released`)
-    git('fetch', '--no-tags', MIRROR, `refs/tags/${version}`)
+    if (!remote(`refs/tags/${version}`)) throw new Error(`${version} is not released`)
+    const commit = remote(`refs/heads/${between}`) || remote(`refs/tags/${version}^{}`)
+    git('fetch', '--no-tags', MIRROR, commit)
     run('git', ['push', MIRROR, `${commit}:refs/heads/main`], { stdio: 'inherit' })
   },
 
@@ -192,7 +202,9 @@ const commands = {
     if (!released.equals(Buffer.from(guard.readSync(path.join(work, 'mirror/packages/plugin/main.js'))))) {
       throw new Error(`the plugin changed since ${version}: that needs a release`)
     }
-    run('git', ['push', MIRROR, `${commitOnMain(tree, `docs: bring the mirror up to date (${version})`)}:refs/heads/main`], { stdio: 'inherit' })
+    const commit = commitOnMain(tree, `docs: bring the mirror up to date (${version})`)
+    run('git', ['push', '--force', MIRROR, `${commit}:refs/heads/${between}`], { stdio: 'inherit' })
+    console.log(`Now the directory's preview scan of ${between}, then "main".`)
   }
 }
 

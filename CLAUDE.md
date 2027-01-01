@@ -1747,6 +1747,9 @@ between two snapshots, never a merge.
   the tag on the release branch's last commit, and run `mirror.mjs main` only once the release is out: earlier, Obsidian would
   offer a version whose release does not exist yet. 1.0.1 was the review's fix, before this rule; 1.1.1 the exception to
   it (the user, 2026-12-15), named in `build.yml`.
+- **Every release says what is new in it** (the user, 2027-01-01): `docs/releases/<version>.md`, since the release before, for the
+  person who installs it - so short that it gets read, with everything that matters to them: new, better, what to do when
+  updating. No internals, no audit numbers. `mirror.mjs` refuses a release without it and puts it at the top of the notes.
 - **No release tag before the directory's own preview scan of the release branch shows no error** (the user, 2026-12-15).
   The user runs it on the mirror's `release/x.y.0`, which `mirror.mjs branch` pushes: the entry on community.obsidian.md,
   *Review branch*, the branch's name, *Run preview scan*. An error
