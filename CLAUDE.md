@@ -1716,12 +1716,17 @@ between two snapshots, never a merge.
   The repository is public and every commit
   is pushed: the report and its reproductions are committed together with their fixes,
   never before, and become `npm run test:audit<N>` in CI.
+- **Developed in `johnnyjack123/mycel-dev`, installed from `johnnyjack123/mycel`** (the user, 2026-12-31). `mycel` is a
+  mirror: the plugin's code and what it is built from, the README, the licence, the installers and the compose files, said
+  to be a mirror at the top of its README. Everything else - the servers, the tests, the docs, issues and contributions - is
+  in `mycel-dev` alone. Nothing is ever changed in `mycel` by hand: `scripts/mirror/mirror.mjs` makes it from a commit
+  here (`docs/DEVELOPMENT.md`, "Two repositories"), and CI checks that it builds the same `main.js`.
 - **Obsidian's community directory reviews every release** with its ESLint and Stylelint rulesets over the whole
-  repository, and an error keeps the plugin from being installed (1.0.1). **`npm run lint:obsidian` runs the same review**
+  repository - the mirror -, and an error keeps the plugin from being installed (1.0.1). **`npm run lint:obsidian` runs the same review**
   (1.0.20, `scripts/obsidian-review/`, the scanner's configuration copied from `obsidianmd/obsidian-workflows`; its tools
   once with `npm ci --prefix scripts/obsidian-review`) - twice, with the newest `eslint-plugin-obsidianmd` and with 0.5.0,
   whose stricter rules the directory still applied to 1.1.0 (1.1.1) -, and CI fails on any error and any warning its `run.mjs` does not
-  accept with a reason. Comments turning a rule off are refused by the scanner itself (`no-restricted-disable`): fix the
+  accept with a reason; in a file the mirror takes it accepts none. Comments turning a rule off are refused by the scanner itself (`no-restricted-disable`): fix the
   code. Never a `<style>` element - rules made at run time go through `RuleSheet` -, no style set to a fixed value from
   code (a class, or `setCssProps`), no API newer than `minAppVersion` (1.13.1 since 1.1.9, the plugin's own
   manifest's; `obsidian` is pinned to those typings, and each API's `@since` is in `obsidian.d.ts`) unless behind
@@ -1732,17 +1737,22 @@ between two snapshots, never a merge.
   for a server's output, not `console.log`.
 - **A release only from a minor version** (`1.1.0`; the user, 2026-12-06): what lies between is developed on `main` -
   each patch a version the user installs from the `latest-build` pre-release, the server's images as `edge` - and reaches
-  nobody else. A release is the tag `x.y.0`: CI publishes the plugin's release, which Obsidian installs, and the images as
-  `latest`, `x.y.z` and `x.y`; no other tag makes a release (`build.yml` takes `[0-9]+.[0-9]+.0` alone). It follows the
+  nobody else. A release is the tag `x.y.0`: here CI publishes the images as `latest`, `x.y.z` and `x.y`, and once it is
+  green `mirror.mjs release` tags the mirror, whose workflow publishes the plugin's release, which Obsidian installs; no other
+  tag makes a release (`build.yml` takes `[0-9]+.[0-9]+.0` alone). It follows the
   audit before the minor. Obsidian reads the repository's root to know what to install and fetches that release, so the
   root's `manifest.json` and `versions.json` change only for a release: the manifest copied from the plugin's, and the
   release's entry added to the root's `versions.json`, which lists releases alone (`test:load` checks the root names no
   newer version than the plugin, and CI that a release tag, both manifests and the root's `versions.json` agree). Push
-  the tag on the release branch's last commit, and merge only once the release is out: merged first, Obsidian would
+  the tag on the release branch's last commit, and run `mirror.mjs main` only once the release is out: earlier, Obsidian would
   offer a version whose release does not exist yet. 1.0.1 was the review's fix, before this rule; 1.1.1 the exception to
   it (the user, 2026-12-15), named in `build.yml`.
+- **Every release says what is new in it** (the user, 2027-01-01): `docs/releases/<version>.md`, since the release before, for the
+  person who installs it - so short that it gets read, with everything that matters to them: new, better, what to do when
+  updating. No internals, no audit numbers. `mirror.mjs` refuses a release without it and puts it at the top of the notes.
 - **No release tag before the directory's own preview scan of the release branch shows no error** (the user, 2026-12-15).
-  The user runs it: the entry on community.obsidian.md, *Review branch*, the branch's name, *Run preview scan*. An error
+  The user runs it on the mirror's `release/x.y.0`, which `mirror.mjs branch` pushes: the entry on community.obsidian.md,
+  *Review branch*, the branch's name, *Run preview scan*. An error
   takes the whole plugin out of the directory, the version before included: 1.1.0 was out of Obsidian's list 90 minutes
   after its release. `npm run lint:obsidian` does not replace it - which rules the directory runs is not published, and
   its 0 errors for 1.1.0 were wrong.
