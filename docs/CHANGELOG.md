@@ -31,17 +31,25 @@ the suite run, the new checks seen failing (and nothing else), the fix restored.
     at in Obsidian 1.16.2's phone layout, with the default theme and with *Minimal*.
   - *Copy the log* says what the file explorer shows of these marks: whether a phone shows the folders' too is still to be seen
     (`ReviewMarks.describe`).
-  - `audit22/half-loaded.mts`: a frame that takes longer to get through than a device waits; five of its six failing before.
+  - `audit22/half-loaded.mts`: a frame that takes longer to get through than a device waits, and what ends in the middle of a file; seven rounds.
   - **A private note made without a network went to the people another was shared with.** In every version: a device offline makes
     `Plan.md`, another device of the account makes its own `Plan.md` and shares it. Both took the same id from the path (invariant 5),
     so the first one's text went into the shared note once it was back online. Found by the agent that read 1.2.1. For the same
     reason two notes made as "Untitled" and named since became one, under one of their names. A note made while this device does not
-    know what the others made - not connected, or the vault index not caught up - has an id of this device's own now
-    (`VaultIndex.ensure`, `apartId`, `IndexEntry.madeApart`). Two private notes at one path still become one, as a daily note made on
-    two devices should, each line in it once: the device that made the later-known one folds it in, no other, or its text came in
-    twice. One that others have too keeps its place, and the private one lies beside it as "own copy". Nothing is folded or moved
-    before the whole index is known (`mergeDuplicates`): entry by entry, it says a note is there before it says that others have it.
-    `audit22/made-offline.mts`, eight rounds; the two with a note shared and the one of "Untitled" failing before.
+    know what the others made - not connected, or the vault index not caught up - is a file and nothing else until it does
+    (`DocStore.indexCurrent`, `whenIndexCurrent`), as after a start without a network all along; the cloud says *unsent*. Then it is
+    taken in as any file found: where a note lies that others have too, it goes beside it as "own copy"; with a private note there,
+    the two are merged, nothing of either lost, and listed under *Compare versions*; in a folder shared meanwhile, it is asked about.
+    Nothing is folded or moved aside before the whole index is known either (`mergeDuplicates`, `giveWay`): entry by entry, it says a
+    note is there before it says that others have it. `audit22/made-offline.mts`, thirteen rounds.
+  - **Read by a fresh agent before the release,** which confirmed five faults, four of them new in the first form of 1.2.3. There a
+    note made offline had an id of its device's own at once and was folded into the other one later. Everything hard about that came
+    from the folding: a third device typing into the note meanwhile took it for deleted - the note split, or the last words went -, a
+    device on 1.2.2 folded it too and doubled the text, and after a day every device did. So there is no folding any more, and with it
+    went the fifth, which 1.2.2 has as well: a note renamed to the name of one made offline elsewhere came back under its old name.
+    The fourth: Obsidian ended after the file of a note from the server was made and before anything was written into it, the file
+    counted as one read as empty (invariant 37) and was held for good; nobody but this device wrote it, so it is written
+    (`DocStore.unfinished`). Checked with devices of 1.2.2 and 1.2.3 in one account, too.
   - A release is made from a patch too when it matters (the user): `build.yml` takes every version's tag.
   - Known and left: a network gone without a word is noticed after ten seconds, on a phone after twenty-five (`Liveness`). A note made
     in that time still takes its id from the path alone. And each device is protected by its own version: one not updated yet is not.

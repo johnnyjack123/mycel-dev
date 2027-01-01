@@ -134,6 +134,9 @@ the user runs the new setup and reports back. Each finding or wish was a version
    - a folder shared, taken back and shared again within seconds can leave empty notes beside the right ones with the person
      given it: a note whose share ended before anything of it arrived carries on as an empty one (`Sharing.carryOnHere`), since
      another of their devices may hold its text. `audit21/shared-again.mts` meets it now and then, as on `main` on 2027-01-01.
+   - two notes renamed to one name on two devices at once are folded into one by each device that hears of it
+     (`mergeDuplicates`): what only one of them says may stand there twice, and a third device typing into the one folded in
+     keeps it as a second note. In every version; seen while 1.2.3 was read.
 3. The phone with the user's large vault, and what "Still to try on devices" names.
 4. What the user finds is fixed as patches.
 

@@ -58,11 +58,6 @@ export interface IndexEntry {
    * does once it runs again, however long that takes: for the others, until then, no delete that was never decided on.
    */
   deciding?: true
-  /**
-   * The device the note was made on while it did not know what the others had made meanwhile (1.2.3): its id is that
-   * device's alone. With another note at its path, that device folds it into the other one.
-   */
-  madeApart?: string
 }
 
 /**

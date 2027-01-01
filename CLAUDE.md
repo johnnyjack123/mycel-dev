@@ -93,10 +93,11 @@ someone's notes. Treat them as rules, not preferences.
    is renamed afterwards, and deleted notes leave tombstones. `ensure` takes the
    first generation the index does not know; taking the known one handed a new
    note the other note's text. Nor does a device that does not know what the others made - not connected, the index not
-   caught up - take an id by the path alone (1.2.3): a private note made offline had the id of one another device had made there
-   and shared meanwhile, and its text went to those people. It takes one of the device's own (`apartId`, `IndexEntry.madeApart`),
-   which sorts after every other, so that of two notes at one path every version keeps the other; only the device that made it
-   folds it in (`mergeDuplicates`), and only once the whole index is known.
+   caught up - register a note at all (`DocStore.indexCurrent`, 1.2.3): a private note made offline had the id of one another
+   device had made there and shared meanwhile, and its text went to those people. Until then it is a file and nothing else, and
+   then what lies at its place decides, as for any file found. Never give such a note an id of its own to fold in later: two notes
+   becoming one is seen by every other device as a delete - what a third one typed into it went, and devices of two versions both
+   folded, and doubled the text. In a shared folder, made there, it is the folder's people's either way.
 6. **Never dispatch a CodeMirror transaction from a ViewPlugin constructor.**
    CodeMirror catches the exception and silently deactivates the plugin forever,
    so the editor reports success and then ignores every keystroke. Defer with

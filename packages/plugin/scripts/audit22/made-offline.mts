@@ -1,9 +1,9 @@
 // A note made while a device has no network took its id from its path alone, and so the id another device gave its own note
 // made there meanwhile. Back online the two were one note: with the other shared by then, the private text went to the people it
 // is shared with; and as Obsidian makes every note as "Untitled", two notes with nothing in common but that moment became one,
-// under one of their names (1.2.3).
+// under one of their names (1.2.3). Such a note is a file alone until the device knows what the others have.
 //
-// Run: tsx --tsconfig scripts/tsconfig.json scripts/audit22/made-offline.mts [1-9]
+// Run: tsx --tsconfig scripts/tsconfig.json scripts/audit22/made-offline.mts [1-13]
 import { check, delay, Device, end, eventually, files, holds, move, offline, round, says } from './scene.js'
 
 const PRIVATE = 'nobody is to read this\n'
@@ -107,13 +107,14 @@ await round('the same daily note, both devices without a network', { 'Old.md': '
   await mac.vault.userCreate('2027-01-01.md', `${TEMPLATE}on the Mac\n`)
   await delay(1_500)
   for (const connect of back) connect()
+  // Back in the same moment, neither sees the other's yet and both begin the note: the template may stand there twice.
   const same = (): boolean => {
     const text = mac.vault.text('2027-01-01.md') ?? ''
-    return text === windows.vault.text('2027-01-01.md') && ['on Windows\n', 'on the Mac\n', '## Today'].every((line) => text.split(line).length === 2)
+    return text === windows.vault.text('2027-01-01.md') && ['on Windows\n', 'on the Mac\n'].every((line) => text.split(line).length === 2)
   }
   await eventually(same, 20_000)
   await delay(3_000)
-  check(same(), 'EXPECTED: one note on both, each line in it once', [holds(mac), holds(windows)])
+  check(same(), 'EXPECTED: one note on both, what each wrote in it once', [holds(mac), holds(windows)])
   check(files(mac).length === 2 && files(windows).length === 2, 'and no copy beside it', [files(mac), files(windows)])
   check(mac.index!.duplicatePaths().length === 0, 'and one entry for it', mac.index!.duplicatePaths())
 })
@@ -163,6 +164,82 @@ await round('the same daily note, and a third device that has neither yet', { 'O
   } finally {
     await phone.shutdown().catch(() => undefined)
   }
+})
+
+await round('another note renamed to its name meanwhile', { 'Idea.md': 'the idea\nmore of it\n' }, async ({ mac, windows }) => {
+  const back = offline(windows)
+  await windows.vault.userCreate('Plan.md', 'written on Windows\n')
+  await move(mac, 'Idea.md', 'Plan.md')
+  await delay(1_500)
+  back()
+  const both = (): boolean => holds(mac) === holds(windows) && says(mac, 'written on Windows') && mac.vault.text('Plan.md') === 'the idea\nmore of it\n'
+  check(await eventually(both, 15_000), 'EXPECTED: the one renamed has the name, the other one beside it', [holds(mac), holds(windows)])
+  await windows.shutdown()
+  check(await windows.boot(), 'Windows starts again')
+  await delay(4_000)
+  check(files(mac).length === 2 && both(), 'EXPECTED: and the old name does not come back', [holds(mac), holds(windows)])
+})
+
+await round('a third device types into the daily note as the second one comes back', { 'Old.md': 'old\n' }, async ({ mac, windows }) => {
+  const phone = new Device(mac.username, false)
+  phone.vault.androidFaults?.(null)
+  try {
+    check(await phone.boot(), 'the phone starts')
+    const back = [offline(windows), offline(mac)] as const
+    await windows.vault.userCreate('2027-01-01.md', `${TEMPLATE}on Windows\n`)
+    await mac.vault.userCreate('2027-01-01.md', `${TEMPLATE}on the Mac\n`)
+    await delay(1_000)
+    back[0]()
+    check(await eventually(() => says(phone, 'on Windows'), 10_000), 'the phone has the note of Windows', holds(phone))
+    const view = phone.open('2027-01-01.md', 2_000)
+    await delay(800)
+    let typed = 0
+    const timer = setInterval(() => view.type(`w${typed++}.`), 60)
+    await delay(1_000)
+    back[1]()
+    await delay(3_000)
+    clearInterval(timer)
+    const devices = [mac, windows, phone]
+    const same = (): boolean => {
+      const text = mac.vault.text('2027-01-01.md') ?? ''
+      const words = Array.from({ length: typed }, (_, i) => `w${i}.`)
+      return devices.every((device) => device.vault.text('2027-01-01.md') === text) && [...words, 'on Windows\n', 'on the Mac\n', '## Today'].every((part) => text.split(part).length === 2)
+    }
+    await eventually(same, 15_000)
+    check(same(), 'EXPECTED: one note everywhere, every word in it once', devices.map(holds))
+    check(devices.every((device) => files(device).length === 2), 'and no copy beside it', devices.map(files))
+  } finally {
+    await phone.shutdown().catch(() => undefined)
+  }
+})
+
+await round('made, renamed and written in without a network, another one deleted again', { 'Old.md': 'old\n' }, async ({ mac, windows }) => {
+  const back = offline(windows)
+  await windows.vault.userCreate('Untitled.md', '')
+  await windows.vault.userCreate('Passing.md', 'not for long\n')
+  await delay(300)
+  await move(windows, 'Untitled.md', 'Kept.md')
+  await windows.vault.userWrite('Kept.md', 'kept\n')
+  await windows.vault.delete(windows.vault.file('Passing.md'))
+  await delay(1_500)
+  check(files(mac).length === 1 && windows.store!.noteState(windows.vault.file('Kept.md') as never) === 'unsent', 'it is a file, and said not to be sent', [files(mac), windows.store!.noteState(windows.vault.file('Kept.md') as never)])
+  back()
+  check(await eventually(() => mac.vault.text('Kept.md') === 'kept\n', 10_000), 'EXPECTED: it is on the Mac once the network is back', holds(mac))
+  await delay(1_500)
+  check(files(mac).join() === 'Kept.md,Old.md' && files(windows).join() === 'Kept.md,Old.md', 'EXPECTED: under its name alone, and the deleted one nowhere', [files(mac), files(windows)])
+})
+
+await round('made in a folder another device shares meanwhile', { 'Plans/Hub.md': 'hub\n' }, async ({ mac, windows, pia }) => {
+  // Nobody answers what it is asked about a note found in the folder.
+  for (const device of [mac, windows]) device.moveInAnswer = null
+  const back = offline(windows)
+  await windows.vault.userCreate('Plans/Secret.md', PRIVATE)
+  await mac.folders!.share('Plans', pia.accountId, 'write', false)
+  check(await eventually(() => says(pia, 'hub'), 15_000), 'Pia has the folder', files(pia))
+  back()
+  await delay(6_000)
+  check(!says(pia, 'nobody is to read'), 'EXPECTED: the private note is not with Pia, unasked', holds(pia))
+  check(says(windows, 'nobody is to read'), 'and still there', holds(windows))
 })
 
 await end()

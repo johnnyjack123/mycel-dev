@@ -3,7 +3,7 @@
 // there with nothing agreed on yet - Obsidian ended while the notes were written -, the whole text was merged into the half,
 // and once the rest arrived the note said everything twice, on every device. Found in the log of a phone, 1.2.0.
 //
-// Run: tsx --tsconfig scripts/tsconfig.json scripts/audit22/half-loaded.mts [1-6]
+// Run: tsx --tsconfig scripts/tsconfig.json scripts/audit22/half-loaded.mts [1-7]
 import { check, delay, type Device, end, eventually, round } from './scene.js'
 
 const { VaultSocket } = await import('../../src/sync/VaultSocket.js')
@@ -115,6 +115,18 @@ await round('ended in the middle of writing the file', { 'b.md': 'b\n' }, async 
   check(await eventually(() => windows.vault.text('Torn.md') === whole('Torn.md'), 10_000), 'EXPECTED: the file is whole again', windows.vault.text('Torn.md'))
   await delay(2_000)
   check(mac.vault.text('Torn.md') === whole('Torn.md'), 'EXPECTED: nothing of the note went on the Mac', mac.vault.text('Torn.md'))
+})
+
+await round('ended between the file made and anything written into it', { 'b.md': 'b\n' }, async ({ mac, windows }) => {
+  await writeInSteps(mac, 'Torn.md')
+  check(await eventually(() => windows.vault.text('Torn.md') === whole('Torn.md'), 10_000), 'the note is on Windows', windows.vault.text('Torn.md'))
+  await windows.shutdown()
+  await forgetAgreed(windows, mac.index!.docIdForPath('Torn.md') as string)
+  windows.vault.offlineWrite('Torn.md', '')
+  check(await windows.boot(), 'Windows starts')
+  check(await eventually(() => windows.vault.text('Torn.md') === whole('Torn.md'), 10_000), 'EXPECTED: the file is written, not held as read empty', windows.vault.text('Torn.md'))
+  await mac.vault.userWrite('Torn.md', `${whole('Torn.md')}and more\n`)
+  check(await eventually(() => windows.vault.text('Torn.md') === `${whole('Torn.md')}and more\n`, 10_000), 'EXPECTED: and takes what comes', windows.vault.text('Torn.md'))
 })
 
 await round('read before, its file made only now', { 'b.md': 'b\n' }, async ({ mac, windows }) => {

@@ -46,9 +46,6 @@ export interface DocStoreOptions {
   writeDebounceMs: number
 }
 
-/** How long a note made on a device without a network is left to that device to fold into the one that lies at its path. */
-const FOLD_LEFT_MS = 24 * 60 * 60 * 1000
-
 /** Where the store gets its keys; the account's key ring in the plugin. */
 export interface DocAccess {
   indexCrypto: RoomCrypto
@@ -645,6 +642,26 @@ export class DocStore {
     await this.applyRemoteIndexChanges()
   }
 
+  /** Whether this device knows what the others have in the vault by now: connected, and the index caught up since. */
+  private get indexCurrent(): boolean {
+    return this.socket.connected && this.socket.isSynced(indexRoom(this.options.vaultId))
+  }
+
+  private awaitingIndex = false
+
+  /** What waits for the index to be current is looked at again then. Without a connection, the next one does it (`resume`). */
+  private whenIndexCurrent(): void {
+    if (this.awaitingIndex || !this.socket.connected) return
+    this.awaitingIndex = true
+    void this.whenIndexSynced().then(async () => {
+      this.awaitingIndex = false
+      if (this.stopped) return
+      await this.resume()
+      // A note shown in an editor can be bound now.
+      for (const listener of this.readyListeners) listener()
+    }).catch((error: unknown) => log.error('looking at the notes again once the index was there failed', error))
+  }
+
   async stop(): Promise<void> {
     this.stopped = true
     this.unwatchChanged?.()
@@ -1238,14 +1255,10 @@ export class DocStore {
     return docId !== undefined && this.displaced.has(docId) ? undefined : docId
   }
 
-  /**
-   * With two notes at one path, until they are one or one has moved aside: the one whose file this device has there. One
-   * made here without a network is recorded nowhere but in the index: its file never agreed with anything.
-   */
+  /** With two notes at one path, until they are one or one has moved aside: the one whose file this device has there. */
   private ofTwo(path: string): string | undefined {
     const had = this.state.docAt(path)
-    if (had === undefined) return this.index.madeApartHere(path)
-    return this.index.pathFor(had) === path ? had : undefined
+    return had !== undefined && this.index.pathFor(had) === path ? had : undefined
   }
 
   /**
@@ -1443,6 +1456,14 @@ export class DocStore {
     if (known ? this.isAnothers(known, path) : this.movedOn(path)) return
     // Asked about, it is gone from there: a file at its place is not it before the person said so.
     if (known && this.heldMoves.has(known)) return
+    // A note new here while this device does not know what the others made - the index not caught up - is a file and nothing
+    // else until it does. By its path alone it got the id of the note another device made there meanwhile, and back online
+    // the two were one: a private one went to everyone the other was shared with by then (1.2.3). In a shared folder, made
+    // here, it is the folder's people's either way, and theirs made at its place the same note.
+    if (!known && !this.indexCurrent && (found || !(await this.index.isFolders(path)))) {
+      this.whenIndexCurrent()
+      return
+    }
     let created = false
     // A note found, not made here, takes an id of the vault's own even in a shared folder's place: it is the folder's
     // only once asked, and an id of the folder's scheme would make it the folder's room from its first frame.
@@ -1561,14 +1582,15 @@ export class DocStore {
 
   /**
    * What became of a file `pull` was making when Obsidian ended: nothing was agreed on yet, only what it was made of is
-   * known. `torn`: the beginning of that, written no further. `other`: not that file - its base is no base, and goes, or
-   * all of the note would count as deleted in whatever lies there. Null: the file made, edited since or not.
+   * known. `torn`: the beginning of that, written no further - or nothing of it, which is not a file read as empty that
+   * may hold something newer (`heldEmpty`): nobody wrote it but this device. `other`: not that file - its base is no base,
+   * and goes, or all of the note would count as deleted in whatever lies there. Null: the file made, edited since or not.
    */
   private async unfinished(docId: string, local: string): Promise<'torn' | 'other' | null> {
     if (this.state.get(docId)) return null
     const made = await this.state.baseText(docId)
     if (made === null || made === local || this.index.deleted().some(({ entry }) => entry.forkedTo === docId)) return null
-    if (local.length > 0 && made.startsWith(local)) return 'torn'
+    if (made.startsWith(local)) return 'torn'
     if (alikeLines(made, local) >= ALIKE_LOW) return null
     await this.state.dropBaseText(docId)
     return 'other'
@@ -1620,14 +1642,14 @@ export class DocStore {
       await this.recordAgreement(docId, file, local)
       return
     }
-    if (await this.heldEmpty(docId, file, local, remote, overwritten)) return
     if ((await this.unfinished(docId, local)) === 'torn') {
-      await this.backups.write(file.path, 'local', local)
+      if (local.length > 0) await this.backups.write(file.path, 'local', local)
       await this.writeFile(docId, file, remote, true)
       await this.recordAgreement(docId, file, remote)
       log.info(`${file.path}: only its beginning was written when Obsidian ended, written whole`)
       return
     }
+    if (await this.heldEmpty(docId, file, local, remote, overwritten)) return
 
     if (this.isReadOnly(docId)) {
       // Someone else's note, shared to read. The server refuses changes from
@@ -1685,6 +1707,11 @@ export class DocStore {
    */
   private async giveWay(file: TFile, docId: string): Promise<boolean> {
     const path = file.path
+    // Its new name may be another device's note's by now.
+    if (!this.indexCurrent) {
+      this.whenIndexCurrent()
+      return false
+    }
     const target = this.asidePath(path, this.index.entry(docId)?.folder ?? null)
     let own: string | null = null
     try {
@@ -2186,13 +2213,8 @@ export class DocStore {
     if (duplicates.length === 0) return
     // Change by change, the index says a note is there before it says that others have it too: a private note was folded
     // into one shared a moment later in the same log (1.2.3). So not before all of it is known.
-    if (!this.socket.isSynced(indexRoom(this.options.vaultId))) {
-      if (this.awaitingIndex) return
-      this.awaitingIndex = true
-      void this.whenIndexSynced().then(() => {
-        this.awaitingIndex = false
-        return this.applyRemoteIndexChanges()
-      })
+    if (!this.indexCurrent) {
+      this.whenIndexCurrent()
       return
     }
     for (const duplicate of duplicates) {
@@ -2211,11 +2233,7 @@ export class DocStore {
       for (const other of duplicate.docIds.filter((docId) => placeOf(docId) !== keeping)) await this.moveAside(other, path)
       const docIds = duplicate.docIds.filter((docId) => placeOf(docId) === keeping)
       if (docIds.length < 2) continue
-      const [winnerId, ...rest] = docIds as [string, ...string[]]
-      // One made while its device had no network is that device's to fold in: two doing so at once put what only it says in
-      // twice. Not heard of for a day, any other does it.
-      const losers = rest.filter((docId) => !this.index.madeApartElsewhere(docId) || Date.now() - this.state.seenDeleted(docId) > FOLD_LEFT_MS)
-      if (losers.length === 0) continue
+      const [winnerId, ...losers] = docIds as [string, ...string[]]
       let folded = false
       await this.withLock(winnerId, async () => {
         const known = async (docId: string, handle: DocHandle): Promise<boolean> =>
@@ -2234,17 +2252,17 @@ export class DocStore {
             await this.backups.write(path, 'local', text)
             this.applyToDocument(winner, mergeAdditively(winner.text(), text))
           }
-          const mine = this.ofTwo(path) === loserId
-          const agreed = this.state.docAt(path) === loserId
+          // The file here is the one folded in - unless the other's still lies where it was, its rename to come: that one is its.
+          const mine = this.state.docAt(path) === loserId && !this.liesElsewhere(winnerId, path)
           this.index.markDeleted(loserId)
           await this.dropHandle(loserId)
           this.forget(loserId)
-          // The file here is the one folded in: what was written in it since is an edit of that text, not another version.
-          if (agreed) {
+          if (mine) {
+            // What was written in it since is an edit of that text, not another version.
             await this.state.setBaseText(winnerId, text)
             this.state.set(winnerId, { path, mtime: 0, size: -1 })
+            folded = true
           }
-          if (mine) folded = true
           log.info(`merged a duplicate of ${path}`)
         }
       })
@@ -2256,7 +2274,6 @@ export class DocStore {
     }
   }
 
-  private awaitingIndex = false
   private duplicatesTimer: number | null = null
 
   /** Two notes at one path are folded together only once all of both is known: with half of one, the rest came in twice. */
@@ -2276,13 +2293,12 @@ export class DocStore {
       // Outside any shared folder one of them lies in.
       const folder = this.index.entry(docId)?.folder ?? this.index.entry(this.index.docIdForPath(path) ?? '')?.folder ?? null
       const target = this.asidePath(path, folder)
-      const here = this.state.get(docId)?.path === path || this.ofTwo(path) === docId
+      const agreed = this.state.get(docId)?.path === path
       this.index.rename(docId, target)
       const file = this.app.vault.getAbstractFileByPath(path)
-      if (here && file instanceof TFile && this.exists(file)) {
+      if (agreed && file instanceof TFile && this.exists(file)) {
         await this.ensureFolder(parentOf(target))
         await this.app.vault.rename(file, target)
-        if (!this.agreed.has(docId)) void this.syncFile(file, true).catch((error: unknown) => log.error(`syncing ${target} failed`, error))
       }
       log.warn(`${path}: two different notes lay here; ${docId.slice(0, 8)} moved to ${target}`)
     })
