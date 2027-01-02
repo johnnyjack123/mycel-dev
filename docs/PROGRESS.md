@@ -1,7 +1,8 @@
 # Progress
 
-_Last updated: 2027-01-01 · **1.2.2 is released** (tagged `1.2.2`, 2027-01-01): a private note kept out of a shared one of its name, and whether
-the backup server can be reached. 1.2.0, the same day: the operator's backup of the whole sync server, merging a canvas, and every patch since 1.1.1. 1.0.0 was released on 2026-12-05, 1.1.0 - sharing through a link - on 2026-12-15, 1.1.1 the
+_Last updated: 2027-01-02 · **1.2.3 is released** (tagged `1.2.3`, 2027-01-02): what the user met setting up a phone, and notes made without a
+network kept apart from others of their names. 1.2.2, the day before: a private note kept out of a shared one of its name, and whether
+the backup server can be reached. 1.2.0, that day too: the operator's backup of the whole sync server, merging a canvas, and every patch since 1.1.1. 1.0.0 was released on 2026-12-05, 1.1.0 - sharing through a link - on 2026-12-15, 1.1.1 the
 same day, as 1.1.0's two errors in the directory's review had taken the plugin out of it. Bugs found from now on are fixed as they
 come (the user). A release is made from a minor version, and from a patch that matters (the user, 2027-01-01): the next minor is 1.3.0,
 after its audit (`audit-22..HEAD`). The audits before 1.2.0 were the twelfth to the twenty-second (`docs/AUDIT12.md` to
@@ -90,6 +91,7 @@ the user runs the new setup and reports back. Each finding or wish was a version
 | 1.0.9 | 12-10 | Found by the user on an iPad (1.0.1), the cause confirmed with them: the system closed the device's databases while the joining window waited two days, and the device never joined. A lost database is noticed, the sync started anew or a window says to restart Obsidian; a choice carried on keeps its moved pairs; a failed start names its reason. |
 | 1.1.8 | 12-20 | A file Android reports as empty is no edit (invariant 37): every write checked in the gate and a file left empty written again, a file someone else wrote new that reads as empty held until it reads whole, or the person says it is meant to be; every suite meets the fault. A phone holds 50 notes open, not 500. |
 | 1.1.9 | 12-24 | The settings drawn by Obsidian: an overview with a page per former tab, its cards, navigation and search. Needs Obsidian 1.13.1. |
+| 1.2.3 | 01-02 | Released as a patch that matters (the user). Half of a note is no longer taken for the note while a device loads a large vault; files from the server carry the time of their last change; a note made without a network is a file alone until the server was asked what the others have, so neither its text nor a delete or rename of it reaches another note of its name; the marks in the file explorer stay beside long names. Read three times by a fresh agent, its findings fixed. |
 | 1.2.2 | 01-01 | Released as an exception (the user). What a fresh agent found in 1.2.1: a folder's note keeps its mark as shared when giving it to one more person fails; a sync stopped while a share waits gives nothing away; a note moved into a shared folder is marked first too; sharing works while many files go up; *Check reachability* no longer hangs on a connection gone silent. |
 | 1.2.1 | 01-01 | Asked for by the user: *Check reachability* under *Backups* tries the whole way to the backup server and says which part of it is at fault. A private note no longer gets into a note of the same name shared from another device just as this one starts. `mycel-backup` without a command starts no second backup server. |
 | 1.2.0 | 12-30 | The third release: the operator's backup of the whole sync server, a canvas merged, and every patch since 1.1.1. Needs Obsidian 1.13.1. |
@@ -119,9 +121,8 @@ the user runs the new setup and reports back. Each finding or wish was a version
 | 1.0.10 | 12-10 | 1.1, stages 3 and 4: a shared folder through a link - made and revoked like a note's, listed in the folder's access window; the page's tree, creating, renaming and moving notes; pictures in notes and folders, read-only; the page offline - rooms kept in the browser, opened without a network, a banner, a server restored, an ended link's unsent changes as Markdown. |
 
 **Next** (what came before it is in `docs/CHANGELOG.md`):
-1. 1.2.3, built on `fix/half-loaded`: what the user met setting up a phone, and a private note made offline that went into a
-   shared one. To be released (the user, 2027-01-01). To see on the phone with it: the marks of notes to compare in its file
-   explorer - behind long names they were cut off, but the folders' dots were missing there too; *Copy the log* says what it shows.
+1. To see on the phone with 1.2.3: the marks of notes to compare in its file explorer - behind long names they were cut off, but
+   the folders' dots were missing there too; *Copy the log* says what it shows.
 2. A patch: the five low findings of the last audit and the three older things seen on its way (`docs/AUDIT22.md`), and what
    1.2.0 showed in Obsidian itself (2026-12-31), none of it losing or giving away anything:
    - a shared *folder*'s notes keep the links they held unnamed (`LinkClaims.claimAll` runs for a note shared on its own, not in
@@ -136,7 +137,8 @@ the user runs the new setup and reports back. Each finding or wish was a version
      another of their devices may hold its text. `audit21/shared-again.mts` meets it now and then, as on `main` on 2027-01-01.
    - two notes renamed to one name on two devices at once are folded into one by each device that hears of it
      (`mergeDuplicates`): what only one of them says may stand there twice, and a third device typing into the one folded in
-     keeps it as a second note. In every version; seen while 1.2.3 was read.
+     keeps it as a second note. In every version; seen while 1.2.3 was read. The same where a note deleted on one device is
+     written in on another before it heard, and a new one has its name by then: both in one, no text lost (`fuzz/vault.mts 152 50`).
    - a picture or other file made without a network and deleted or renamed in the second it returns, as another device's of that
      name is in the index by then, may take that one along, as a note did until 1.2.3 (`DocStore.waiting`): `AttachmentStore` has
      no such list. Not tried; its content stays restorable from the trash.

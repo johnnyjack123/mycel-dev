@@ -8,7 +8,7 @@ the suite run, the new checks seen failing (and nothing else), the fix restored.
 
 ## 1.3 - patches after 1.2.0
 
-- **1.2.3** (2027-01-01, branch `fix/half-loaded`) - what the user met setting up a phone with 1.2.0, found in the phone's log:
+- **1.2.3** (2027-01-02, released; branch `fix/half-loaded`) - what the user met setting up a phone with 1.2.0, found in the phone's log:
   - **Half of a note was taken for the note.** A device waits five seconds for the server's answer about a note; a phone that
     opens hundreds at once has part of some by then. Only an empty one counted as unknown (invariant 1). A file was made of the half,
     and where the file was there with nothing agreed on yet - Obsidian had been ended in the middle of the first sync -, the whole
